@@ -11,7 +11,9 @@ import { z } from 'zod';
 declare module 'express-session' { interface SessionData { userId?: string; csrf?: string } }
 type User = { id: string; org_id: string; email: string; role: 'owner'; org_name: string };
 const person = z.object({ name: z.string().trim().min(1).max(120), email: z.email().max(254) }).strict();
-const signup = z.object({ orgName: z.string().trim().min(1).max(120), email: z.email().max(254), password: z.string().min(12).max(72).refine((password) => Buffer.byteLength(password, 'utf8') <= 72) }).strict();
+// Each self-registered account receives its own isolated development workspace.
+const defaultOrgName = 'Hizaki Labs';
+const signup = z.object({ email: z.email().max(254), password: z.string().min(12).max(72).refine((password) => Buffer.byteLength(password, 'utf8') <= 72) }).strict();
 const login = signup.pick({ email: true, password: true });
 const item = z.object({ customerId: z.uuid(), title: z.string().trim().min(1).max(160) }).strict();
 const text = (value: string) => value.toLowerCase();
@@ -45,10 +47,10 @@ export function workspaceRouter(db: Database.Database, secret: string) {
   const requireUser = (req: Request, res: Response, next: NextFunction) => { if (!findUser(req)) return res.status(401).json({ error: 'Sign in to continue.' }); return next(); };
   const audit = (user: User, action: string, record: string) => db.prepare('INSERT INTO audit_events(id,org_id,actor_id,action,record_id) VALUES(?,?,?,?,?)').run(id(), user.org_id, user.id, action, record);
   router.post('/auth/signup', async (req, res, next) => {
-    const input = signup.safeParse(req.body); if (!input.success) return res.status(400).json({ error: 'Provide an organization, valid email and password of 12–72 characters.' });
+    const input = signup.safeParse(req.body); if (!input.success) return res.status(400).json({ error: 'Provide a valid email and a password of 12–72 characters (maximum 72 UTF-8 bytes).' });
     try {
       const hash = await bcrypt.hash(input.data.password, 12); const org = id(), user = id(), email = text(input.data.email);
-      db.transaction(() => { db.prepare('INSERT INTO organizations VALUES(?,?)').run(org, input.data.orgName); db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run(user, org, email, hash, 'owner'); audit({ id: user, org_id: org, email, role: 'owner', org_name: input.data.orgName }, 'workspace.created', org); })();
+      db.transaction(() => { db.prepare('INSERT INTO organizations VALUES(?,?)').run(org, defaultOrgName); db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run(user, org, email, hash, 'owner'); audit({ id: user, org_id: org, email, role: 'owner', org_name: defaultOrgName }, 'workspace.created', org); })();
       req.session.regenerate((error) => { if (error) return next(error); req.session.userId = user; req.session.csrf = randomBytes(32).toString('hex'); return res.status(201).json({ csrf: req.session.csrf }); });
     } catch (error) { if (error instanceof Database.SqliteError && error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Unable to create account with this email.' }); return next(error); }
   });

@@ -4,7 +4,7 @@ Hizaki Ops is an independent CRM/ERP in early development. This iteration provid
 
 ## Current workflows
 
-Create an organization and owner account, sign in, create and convert leads to customers, create and complete customer engagements, create and resolve support tickets, and view workspace counts and recent audited actions. Search filters the records already loaded in the browser. The invoice estimator calculates totals but **does not issue or save invoices or payments**.
+Create an owner account for a local Hizaki Labs workspace, sign in, create and convert leads to customers, create and complete customer engagements, create and resolve support tickets, and view workspace counts and recent audited actions. Search filters the records already loaded in the browser. The invoice estimator calculates totals but **does not issue or save invoices or payments**.
 
 The server scopes queries to the signed-in user's organization, validates inputs, uses CSRF tokens and logs the implemented business changes. These are early controls, not an independent security review. The only implemented role is owner; invitations, role administration, password reset, durable session storage, production-grade rate limiting and session hardening remain unfinished. Sessions are stored in process memory and expire on restart. Local SQLite is not the intended production database. The server deliberately refuses `NODE_ENV=production`.
 
@@ -19,7 +19,7 @@ npm run dev
 
 After pulling updates, stop the server and run `npm ci` again before restarting. It replaces `node_modules` to match the lockfile; it does **not** delete the SQLite database or your project files. The startup preflight reports missing or mismatched direct dependencies without installing anything.
 
-Open the Vite address shown (normally http://localhost:5173). Create your own test account; there are no default credentials. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup creates schema version 1 in a new database and never intentionally resets existing data. Migration SQL is in `migrations/`. No seed data is installed.
+Open the Vite address shown (normally http://localhost:5173). Create your own test account with a valid email address and a password of at least 12 characters (maximum 72 UTF-8 bytes); there are no default credentials. Each signup creates an independent, isolated workspace named Hizaki Labs, not a shared team account. Existing workspaces are not renamed. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup creates schema version 1 in a new database and never intentionally resets existing data. Migration SQL is in `migrations/`. No seed data is installed.
 
 ## Checks
 

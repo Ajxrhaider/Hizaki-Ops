@@ -6,11 +6,13 @@ import { createApp } from '../src/server/app.js';
 const db = openWorkspace(':memory:');
 const app = createApp({ db, secret: 'synthetic-test-only-secret-with-sufficient-length' });
 afterAll(() => db.close());
-async function signup(email: string) { const agent = request.agent(app); const token = (await agent.get('/api/workspace/csrf')).body.csrf as string; const result = await agent.post('/api/workspace/auth/signup').set('x-csrf-token', token).send({ orgName: 'Synthetic company', email, password: 'synthetic-password-123' }); expect(result.status).toBe(201); return { agent, csrf: result.body.csrf as string }; }
+async function signup(email: string) { const agent = request.agent(app); const token = (await agent.get('/api/workspace/csrf')).body.csrf as string; const result = await agent.post('/api/workspace/auth/signup').set('x-csrf-token', token).send({ email, password: 'synthetic-password-123' }); expect(result.status).toBe(201); return { agent, csrf: result.body.csrf as string }; }
 describe('workspace', () => {
  it('rejects unauthenticated and CSRF-less requests', async () => { expect((await request(app).get('/api/workspace/leads')).status).toBe(401); expect((await request(app).post('/api/workspace/auth/signup').send({})).status).toBe(403); });
  it('runs a scoped lead → customer → engagement and ticket workflow', async () => {
   const a = await signup('owner-a@example.test'); const b = await signup('owner-b@example.test');
+  expect((await a.agent.get('/api/workspace/me')).body.organization).toBe('Hizaki Labs');
+  expect((await b.agent.get('/api/workspace/me')).body.organization).toBe('Hizaki Labs');
   expect((await a.agent.post('/api/workspace/leads').set('x-csrf-token',a.csrf).send({name:'Synthetic Lead',email:'lead@example.test'})).status).toBe(201);
   expect((await a.agent.post('/api/workspace/leads').set('x-csrf-token',a.csrf).send({name:'',email:'invalid'})).status).toBe(400);
   const leads=(await a.agent.get('/api/workspace/leads')).body as {id:string}[]; expect(leads).toHaveLength(1); expect((await b.agent.get('/api/workspace/leads')).body).toHaveLength(0);
