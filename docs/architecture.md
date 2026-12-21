@@ -4,7 +4,7 @@ Status: design proposal, not an implementation or a production-readiness claim.
 
 ## Product boundary
 
-Hizaki Ops is an independent product. The Voix ERP, OtakuSync and Hizaki Labs repositories were inspected for ideas and visual language only; the product must not depend on or modify their installations. No reference code, customer data or secrets are incorporated. Contract Clear AI is at https://github.com/Ajxrhaider/contract-clear-ai; the current GitHub connection returned HTTP 403, so it remains unreviewed.
+Hizaki Ops is an independent product. The Voix ERP, OtakuSync and Hizaki Labs repositories were inspected for ideas and visual language only; the product must not depend on or modify their installations. No reference code, customer data or secrets are incorporated. The provided `Samples/contract-clear-ai` README describes informational issue-spotting, verification of quotations against source text, and a clear human-review / not-legal-advice boundary. These are design inputs, not evidence of compliance or permission to copy code. The direct upstream repository previously returned HTTP 403. The samples are present on the remote default branch but were not in this checkout.
 
 ## Architecture
 
@@ -33,6 +33,6 @@ Before a release or merge, run reproducible installation, type checking, lint, u
 ## Decisions and assumptions
 
 - License: MIT, selected by the owner.
-- Contract Clear AI reference is known but access returned HTTP 403; review is pending restored access.
+- Contract Clear AI sample README was reviewed; a deeper code and license review is pending.
 - A local PostgreSQL installation or container is a proposed prerequisite; no paid account is needed for local development. Hosting, managed database, object storage, email delivery and AI providers are optional deployment choices with separate credentials and costs.
 - Backups and restoration must be tested on a separate target, never by resetting or overwriting real data.

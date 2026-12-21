@@ -5,7 +5,9 @@ import './styles.css';
 
 type Line = { id: number; description: string; quantity: string; unitPrice: string };
 type Result = { currency: string; subtotalMinor: string; taxMinor: string; totalMinor: string };
-const initialLine = (): Line => ({ id: Date.now() + Math.random(), description: '', quantity: '1', unitPrice: '' });
+// Keys need only be unique within this page; no security-sensitive randomness is involved.
+let nextLineId = 0;
+const initialLine = (): Line => ({ id: ++nextLineId, description: '', quantity: '1', unitPrice: '' });
 function formatMinor(value: string, currency: string) {
   const amount = BigInt(value);
   const whole = (amount / 100n).toLocaleString('en-US');

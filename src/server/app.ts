@@ -16,6 +16,8 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
+  // Estimates may contain sensitive descriptions; prevent shared caches from retaining them.
+  app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false }));
   app.use(express.json({ limit: '16kb' }));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'stateless-estimator' }));
@@ -33,8 +35,9 @@ export function createApp() {
   });
   // Body parser errors must not expose internals or be mistaken for successful requests.
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    const status = typeof error === 'object' && error !== null && 'status' in error && error.status === 413 ? 413 : 400;
-    res.status(status).json({ error: status === 413 ? 'Request too large.' : 'Invalid request.' });
+    const suppliedStatus = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
+    const status = suppliedStatus === 413 ? 413 : suppliedStatus === 400 ? 400 : 500;
+    res.status(status).json({ error: status === 413 ? 'Request too large.' : status === 400 ? 'Invalid request.' : 'Request failed.' });
   });
   return app;
 }
