@@ -32,7 +32,7 @@ Before a release or merge, run reproducible installation, type checking, lint, u
 
 ## Decisions and assumptions
 
-- License choice is pending; no open-source license is assumed.
+- License: MIT, selected by the owner.
 - Contract Clear AI reference is known but access returned HTTP 403; review is pending restored access.
 - A local PostgreSQL installation or container is a proposed prerequisite; no paid account is needed for local development. Hosting, managed database, object storage, email delivery and AI providers are optional deployment choices with separate credentials and costs.
 - Backups and restoration must be tested on a separate target, never by resetting or overwriting real data.

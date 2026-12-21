@@ -1,0 +1,40 @@
+/** Stateless estimation API. This is not an invoice or payment service. */
+import express from 'express';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
+import { calculateInvoice, currency, parseMinor } from '../domain/money.js';
+
+const amount = z.string().max(13);
+const requestSchema = z.object({
+  currency: z.enum(['NGN', 'USD', 'EUR', 'GBP']),
+  lines: z.array(z.object({ description: z.string().trim().min(1).max(200), quantity: z.string().regex(/^[1-9]\d{0,6}$/), unitPrice: amount }).strict()).min(1).max(100),
+  taxBasisPoints: z.string().regex(/^(0|[1-9]\d{0,4})$/),
+}).strict();
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use('/api', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false }));
+  app.use(express.json({ limit: '16kb' }));
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'stateless-estimator' }));
+  app.post('/api/estimate', (req, res) => {
+    const parsed = requestSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Check the currency, lines, quantities, prices and tax rate.' });
+    try {
+      const input = parsed.data;
+      const totals = calculateInvoice(input.lines.map((line) => ({ description: line.description, quantity: BigInt(line.quantity), unitMinor: parseMinor(line.unitPrice) })), BigInt(input.taxBasisPoints));
+      return res.json({ currency: currency(input.currency), subtotalMinor: totals.subtotalMinor.toString(), taxMinor: totals.taxMinor.toString(), totalMinor: totals.totalMinor.toString() });
+    } catch (error) {
+      if (error instanceof RangeError) return res.status(400).json({ error: error.message });
+      return res.status(500).json({ error: 'Calculation failed.' });
+    }
+  });
+  // Body parser errors must not expose internals or be mistaken for successful requests.
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status = typeof error === 'object' && error !== null && 'status' in error && error.status === 413 ? 413 : 400;
+    res.status(status).json({ error: status === 413 ? 'Request too large.' : 'Invalid request.' });
+  });
+  return app;
+}
