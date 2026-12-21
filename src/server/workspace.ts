@@ -7,9 +7,10 @@ import bcrypt from 'bcryptjs';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { registerBillingRoutes } from './billing.js';
 
 declare module 'express-session' { interface SessionData { userId?: string; csrf?: string } }
-type User = { id: string; org_id: string; email: string; role: 'owner'; org_name: string };
+export type User = { id: string; org_id: string; email: string; role: 'owner'; org_name: string };
 const person = z.object({ name: z.string().trim().min(1).max(120), email: z.email().max(254) }).strict();
 // Each self-registered account receives its own isolated development workspace.
 const defaultOrgName = 'Hizaki Labs';
@@ -24,10 +25,13 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (version === 0) {
-    const sql = readFileSync(new URL('../../migrations/001_workspace.sql', import.meta.url), 'utf8');
-    db.transaction(() => { db.exec(sql); db.pragma('user_version = 1'); })();
-  } else if (version !== 1) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 2) { db.close(); throw new Error('Unsupported database version'); }
+  // Each version is applied atomically; an existing database is never reset.
+  const migrations = ['001_workspace.sql', '002_billing.sql'];
+  for (let i = version; i < migrations.length; i++) {
+    const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
+    db.transaction(() => { db.exec(sql); db.pragma(`user_version = ${i + 1}`); })();
+  }
   return db;
 }
 
@@ -71,9 +75,10 @@ export function workspaceRouter(db: Database.Database, secret: string) {
   router.get('/customers', requireUser, (req,res) => res.json(db.prepare('SELECT id,name,email,created_at FROM customers WHERE org_id = ? ORDER BY rowid DESC').all(findUser(req)!.org_id)));
   for (const table of ['engagements','tickets'] as const) {
     const field = table === 'engagements' ? 'title' : 'subject'; const initial = table === 'engagements' ? 'active' : 'open';
-    router.get(`/${table}`, requireUser, (req,res) => res.json(db.prepare(`SELECT ${table}.id, ${table}.${field} AS title, ${table}.status, customers.name AS customer FROM ${table} JOIN customers ON customers.id=${table}.customer_id AND customers.org_id=${table}.org_id WHERE ${table}.org_id=? ORDER BY ${table}.rowid DESC`).all(findUser(req)!.org_id)));
+    router.get(`/${table}`, requireUser, (req,res) => res.json(db.prepare(`SELECT ${table}.id, ${table}.customer_id, ${table}.${field} AS title, ${table}.status, customers.name AS customer FROM ${table} JOIN customers ON customers.id=${table}.customer_id AND customers.org_id=${table}.org_id WHERE ${table}.org_id=? ORDER BY ${table}.rowid DESC`).all(findUser(req)!.org_id)));
     router.post(`/${table}`, requireUser, (req,res) => { const u = findUser(req)!; const v = item.safeParse(req.body); if (!v.success) return res.status(400).json({ error: 'Choose a customer and provide a title.' }); const customer = db.prepare('SELECT id FROM customers WHERE id=? AND org_id=?').get(v.data.customerId,u.org_id); if (!customer) return res.status(404).json({ error: 'Customer not found.' }); const record = id(); db.transaction(() => { db.prepare(`INSERT INTO ${table}(id,org_id,customer_id,${field},status) VALUES(?,?,?,?,?)`).run(record,u.org_id,v.data.customerId,v.data.title,initial); audit(u,`${table}.created`,record); })(); return res.status(201).json({ id: record }); });
     router.post(`/${table}/:id/complete`, requireUser, (req,res) => { const u = findUser(req)!; const status = table === 'engagements' ? 'completed' : 'resolved'; const changed = db.transaction(() => { const result = db.prepare(`UPDATE ${table} SET status=? WHERE id=? AND org_id=? AND status=?`).run(status,req.params.id,u.org_id,initial); if (result.changes) audit(u,`${table}.${status}`,String(req.params.id)); return result.changes; })(); return changed ? res.status(204).end() : res.status(404).json({ error: 'Record not found or already completed.' }); });
   }
+  registerBillingRoutes(router, db, requireUser, findUser, audit);
   return router;
 }

@@ -1,6 +1,7 @@
 /** Authorization, tenant isolation, CSRF and transactional workflow tests. */
 import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import { openWorkspace } from '../src/server/workspace.js';
 import { createApp } from '../src/server/app.js';
 const db = openWorkspace(':memory:');
@@ -21,6 +22,19 @@ describe('workspace', () => {
   expect((await a.agent.post(`/api/workspace/leads/${leads[0]!.id}/convert`).set('x-csrf-token',a.csrf)).status).toBe(404);
   expect((await b.agent.post('/api/workspace/engagements').set('x-csrf-token',b.csrf).send({customerId,title:'Hidden'})).status).toBe(404);
   const engagement=await a.agent.post('/api/workspace/engagements').set('x-csrf-token',a.csrf).send({customerId,title:'Project'}); expect(engagement.status).toBe(201);
+  const invoiceRequest = { customerId, engagementId: engagement.body.id, requestKey: randomUUID(), currency: 'NGN', taxBasisPoints: '750', lines: [{ description: 'Service', quantity: '3', unitPrice: '12.50' }] };
+  expect((await b.agent.post('/api/workspace/invoices').set('x-csrf-token',b.csrf).send(invoiceRequest)).status).toBe(404);
+  const invoice = await a.agent.post('/api/workspace/invoices').set('x-csrf-token',a.csrf).send(invoiceRequest); expect(invoice.status).toBe(201);
+  expect((await a.agent.post('/api/workspace/invoices').set('x-csrf-token',a.csrf).send(invoiceRequest)).body.id).toBe(invoice.body.id);
+  expect((await a.agent.post('/api/workspace/invoices').set('x-csrf-token',a.csrf).send({ ...invoiceRequest, currency: 'USD' })).status).toBe(409);
+  expect((await b.agent.get(`/api/workspace/invoices/${invoice.body.id}`)).status).toBe(404);
+  const payment = { amount: '10.00', requestKey: randomUUID() };
+  expect((await b.agent.post(`/api/workspace/invoices/${invoice.body.id}/payments`).set('x-csrf-token',b.csrf).send(payment)).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/invoices/${invoice.body.id}/payments`).set('x-csrf-token',a.csrf).send(payment)).status).toBe(201);
+  expect((await a.agent.post(`/api/workspace/invoices/${invoice.body.id}/payments`).set('x-csrf-token',a.csrf).send(payment)).status).toBe(200);
+  expect((await a.agent.post(`/api/workspace/invoices/${invoice.body.id}/payments`).set('x-csrf-token',a.csrf).send({...payment, amount:'1.00'})).status).toBe(409);
+  expect((await a.agent.post(`/api/workspace/invoices/${invoice.body.id}/payments`).set('x-csrf-token',a.csrf).send({amount:'999.00',requestKey:randomUUID()})).status).toBe(422);
+  const invoiceDetail = await a.agent.get(`/api/workspace/invoices/${invoice.body.id}`); expect(invoiceDetail.body).toMatchObject({total_minor:4031, outstanding_minor:3031}); expect(invoiceDetail.body.payments).toHaveLength(1);
   const ticket=await a.agent.post('/api/workspace/tickets').set('x-csrf-token',a.csrf).send({customerId,title:'Question'}); expect(ticket.status).toBe(201);
   expect((await b.agent.post(`/api/workspace/tickets/${ticket.body.id}/complete`).set('x-csrf-token',b.csrf)).status).toBe(404);
   expect((await a.agent.post(`/api/workspace/tickets/${ticket.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(204);

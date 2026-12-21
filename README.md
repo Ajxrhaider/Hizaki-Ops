@@ -4,7 +4,7 @@ Hizaki Ops is an independent CRM/ERP in early development. This iteration provid
 
 ## Current workflows
 
-Create an owner account for a local Hizaki Labs workspace, sign in, create and convert leads to customers, create and complete customer engagements, create and resolve support tickets, and view workspace counts and recent audited actions. Search filters the records already loaded in the browser. The invoice estimator calculates totals but **does not issue or save invoices or payments**.
+Create an owner account for a local Hizaki Labs workspace, sign in, create and convert leads to customers, create and complete customer engagements, create and resolve support tickets, and view workspace counts and recent audited actions. Search filters the records already loaded in the browser. The billing page can issue single-line test invoices linked to customer engagements and record partial or full payment entries. The separate estimator remains stateless. No payment is collected or transferred.
 
 The server scopes queries to the signed-in user's organization, validates inputs, uses CSRF tokens and logs the implemented business changes. These are early controls, not an independent security review. The only implemented role is owner; invitations, role administration, password reset, durable session storage, production-grade rate limiting and session hardening remain unfinished. Sessions are stored in process memory and expire on restart. Local SQLite is not the intended production database. The server deliberately refuses `NODE_ENV=production`.
 
@@ -19,7 +19,7 @@ npm run dev
 
 After pulling updates, stop the server and run `npm ci` again before restarting. It replaces `node_modules` to match the lockfile; it does **not** delete the SQLite database or your project files. The startup preflight reports missing or mismatched direct dependencies without installing anything.
 
-Open the Vite address shown (normally http://localhost:5173). Create your own test account with a valid email address and a password of at least 12 characters (maximum 72 UTF-8 bytes); there are no default credentials. Each signup creates an independent, isolated workspace named Hizaki Labs, not a shared team account. Existing workspaces are not renamed. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup creates schema version 1 in a new database and never intentionally resets existing data. Migration SQL is in `migrations/`. No seed data is installed.
+Open the Vite address shown (normally http://localhost:5173). Create your own test account with a valid email address and a password of at least 12 characters (maximum 72 UTF-8 bytes); there are no default credentials. Each signup creates an independent, isolated workspace named Hizaki Labs, not a shared team account. Existing workspaces are not renamed. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup applies pending SQLite migrations through schema version 2 and never intentionally resets existing data. Back up any data before upgrading; use only synthetic data in this prototype. Migration SQL is in `migrations/`. No seed data is installed.
 
 ## Checks
 
@@ -35,7 +35,7 @@ Browser tests use headless Chromium and require its platform libraries, includin
 
 ## Limitations and roadmap
 
-Billing persistence, payment recording, richer CRM and task workflows, user and role administration, contract uploads, provider adapters, production PostgreSQL migrations, backups and restore verification, production deployment, accessibility and security review are still required. No production backup/restore procedure or deployment is offered yet. Do not reset or overwrite real data. See the [architecture plan](docs/architecture.md). Optional future accounts could support hosting, managed database, private document storage, email or AI; none are needed for the local prototype.
+Invoice corrections/voids, multiple line items in the UI, production-grade billing, richer CRM and task workflows, user and role administration, contract uploads, provider adapters, production PostgreSQL migrations, backups and restore verification, production deployment, accessibility and security review are still required. No production backup/restore procedure or deployment is offered yet. Do not reset or overwrite real data. See the [architecture plan](docs/architecture.md). Optional future accounts could support hosting, managed database, private document storage, email or AI; none are needed for the local prototype.
 
 ## License
 
