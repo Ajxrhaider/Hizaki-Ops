@@ -34,6 +34,7 @@ try {
       await page.getByRole('button', { name: 'Add record' }).click();
       page.once('dialog', dialog => dialog.accept());
       await page.getByRole('button', { name: 'Convert' }).click();
+      await page.getByText(/lead@example.test.*converted/).waitFor();
       await page.getByRole('link', { name: 'Engagements', exact: true }).click();
       await page.getByLabel('Customer', { exact: true }).selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Title', { exact: true }).fill('Synthetic engagement');
@@ -60,6 +61,9 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       assert.equal(overflow, false, `unexpected horizontal overflow at ${viewport.width}px`);
       console.log(`Browser workflow passed at ${viewport.width}×${viewport.height}`);
+    } catch (error) {
+      console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}`);
+      throw error;
     } finally { await page.close(); }
   }
 } finally {
