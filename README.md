@@ -17,6 +17,8 @@ npm ci
 npm run dev
 ```
 
+After pulling updates, stop the server and run `npm ci` again before restarting. It replaces `node_modules` to match the lockfile; it does **not** delete the SQLite database or your project files. The startup preflight reports missing or mismatched direct dependencies without installing anything.
+
 Open the Vite address shown (normally http://localhost:5173). Create your own test account; there are no default credentials. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup creates schema version 1 in a new database and never intentionally resets existing data. Migration SQL is in `migrations/`. No seed data is installed.
 
 ## Checks
@@ -29,7 +31,7 @@ npm run build
 npm audit --audit-level=high
 ```
 
-Browser tests use headless Chromium and require its platform libraries, including NSS and NSPR. The build creates `dist/client` and `dist/server`; `npm start` starts only the development API, not a production application or a frontend server. If installation fails, check Node/npm, native build prerequisites and registry access. If a port is occupied, stop the conflicting process.
+Browser tests use headless Chromium and require its platform libraries, including NSS and NSPR. The build creates `dist/client` and `dist/server`; `npm start` starts only the development API, not a production application or a frontend server. If you see `Cannot find package` or Vite cannot resolve an import after an update, stop the server and run `npm ci` from the repository root, then retry `npm run dev`. If installation fails, check Node/npm, native build prerequisites and registry access. If a port is occupied, stop the conflicting process.
 
 ## Limitations and roadmap
 

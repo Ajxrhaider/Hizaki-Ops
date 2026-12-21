@@ -15,7 +15,10 @@
     "test": "vitest run",
     "build": "tsc && vite build",
     "start": "node dist/server/index.js",
-    "test:browser": "tsx scripts/browser-test.ts"
+    "test:browser": "tsx scripts/browser-test.ts",
+    "predev": "node scripts/check-dependencies.mjs",
+    "predev:server": "node scripts/check-dependencies.mjs",
+    "predev:client": "node scripts/check-dependencies.mjs"
   },
   "devDependencies": {
     "@sparticuz/chromium": "^158.0.1",

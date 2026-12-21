@@ -21,8 +21,14 @@ try {
   browser = await playwright.launch({ executablePath: await chromium.executablePath(), args: chromium.args.filter((arg) => arg !== '--disable-web-security' && arg !== '--allow-running-insecure-content'), headless: true });
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+    const events: string[] = [];
+    page.on('response', response => { if (response.url().includes('/api/workspace/')) events.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`); });
     try {
+      await page.route('**/api/workspace/me', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Unavailable' }) }));
       await page.goto(`http://127.0.0.1:${site.port}`, { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Workspace unavailable' }).waitFor();
+      await page.unroute('**/api/workspace/me');
+      await page.getByRole('button', { name: 'Retry' }).click();
       assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
       await page.getByLabel('Organization name').fill('Synthetic Workspace');
       await page.getByLabel('Email', { exact: true }).fill(`owner${viewport.width}@example.test`);
@@ -36,11 +42,13 @@ try {
       await page.getByRole('button', { name: 'Convert' }).click();
       await page.getByText(/lead@example.test.*converted/).waitFor();
       await page.getByRole('link', { name: 'Engagements', exact: true }).click();
+      await page.getByRole('heading', { name: 'Engagements', exact: true }).waitFor();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Title', { exact: true }).fill('Synthetic engagement');
       await page.getByRole('button', { name: 'Add record' }).click();
       await page.getByText('Synthetic engagement', { exact: true }).waitFor();
       await page.getByRole('link', { name: 'Support tickets', exact: true }).click();
+      await page.getByRole('heading', { name: 'Support tickets', exact: true }).waitFor();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Subject', { exact: true }).fill('Synthetic request');
       await page.getByRole('button', { name: 'Add record' }).click();
@@ -62,7 +70,7 @@ try {
       assert.equal(overflow, false, `unexpected horizontal overflow at ${viewport.width}px`);
       console.log(`Browser workflow passed at ${viewport.width}×${viewport.height}`);
     } catch (error) {
-      console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}. URL: ${page.url()} Body: ${(await page.locator('body').innerText()).slice(0, 1500).replaceAll('\n', '%0A')}`);
+      console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}. Requests: ${events.join(' | ')} URL: ${page.url()} Body: ${(await page.locator('body').innerText()).slice(0, 1500).replaceAll('\n', '%0A')}`);
       throw error;
     } finally { await page.close(); }
   }
