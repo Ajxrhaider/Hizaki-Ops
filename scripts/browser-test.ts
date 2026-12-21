@@ -1,5 +1,6 @@
 /** Exercise the real UI and API at desktop and mobile sizes with synthetic input. */
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import chromium from '@sparticuz/chromium';
@@ -31,10 +32,39 @@ try {
       await page.getByRole('button', { name: 'Retry' }).click();
       assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
       assert.equal(await page.getByLabel('Organization name').count(), 0);
+      if (viewport.width === 1440) await page.getByRole('button', {name:'First-time setup'}).click();
+      else {
+        // Seed a legacy isolated workspace in this in-memory test database only.
+        const org=randomUUID(); const existing=db.prepare('SELECT password_hash FROM users LIMIT 1').get() as {password_hash:string};
+        db.prepare('INSERT INTO organizations VALUES(?,?)').run(org,'Hizaki Labs');
+        db.prepare("INSERT INTO users(id,org_id,email,password_hash,role) VALUES(?,?,?,?,'owner')").run(randomUUID(),org,`owner${viewport.width}@example.test`,existing.password_hash);
+      }
       await page.getByLabel('Email', { exact: true }).fill(`owner${viewport.width}@example.test`);
       await page.getByLabel('Password').fill('synthetic-password-123');
-      await page.getByRole('button', { name: 'Create workspace' }).click();
+      await page.getByRole('button', { name: viewport.width === 1440 ? 'Create workspace' : 'Sign in', exact: true }).first().click();
       await page.getByText('Hizaki Labs', { exact: true }).waitFor();
+      if (viewport.width === 1440) {
+        await page.getByRole('link', {name:'Team',exact:true}).click();
+        await page.getByLabel('Invitee email').fill('viewer-browser@example.test');
+        await page.getByRole('button', {name:'Create invitation'}).click();
+        const invitation = await page.getByLabel('Invitation code').inputValue();
+        const viewer = await browser.newPage({viewport});
+        try {
+          await viewer.goto(`http://127.0.0.1:${site.port}`);
+          await viewer.getByRole('button',{name:'Accept invitation',exact:true}).click();
+          await viewer.getByLabel('Email',{exact:true}).fill('viewer-browser@example.test');
+          await viewer.getByLabel('Password').fill('synthetic-password-123');
+          await viewer.getByLabel('Invitation code').fill(invitation);
+          await viewer.getByRole('button',{name:'Accept invitation',exact:true}).first().click();
+          await viewer.getByText(/Read-only access/).waitFor();
+          assert.equal(await viewer.getByRole('link',{name:'Team',exact:true}).count(),0);
+          await viewer.getByRole('link',{name:'Leads',exact:true}).click();
+          await viewer.getByLabel('Name',{exact:true}).fill('Blocked');
+          await viewer.getByLabel('Email',{exact:true}).fill('blocked@example.test');
+          await viewer.getByRole('button',{name:'Add record'}).click();
+          await viewer.getByText('Your role is read-only.').waitFor();
+        } finally { await viewer.close(); }
+      }
       await page.getByRole('link', { name: 'Leads', exact: true }).click();
       await page.getByLabel('Name', { exact: true }).fill('Synthetic Lead');
       await page.getByLabel('Email', { exact: true }).fill('lead@example.test');

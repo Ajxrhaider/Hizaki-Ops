@@ -2,16 +2,56 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { openWorkspace } from '../src/server/workspace.js';
 import { createApp } from '../src/server/app.js';
 const db = openWorkspace(':memory:');
 const app = createApp({ db, secret: 'synthetic-test-only-secret-with-sufficient-length' });
 afterAll(() => db.close());
-async function signup(email: string) { const agent = request.agent(app); const token = (await agent.get('/api/workspace/csrf')).body.csrf as string; const result = await agent.post('/api/workspace/auth/signup').set('x-csrf-token', token).send({ email, password: 'synthetic-password-123' }); expect(result.status).toBe(201); return { agent, csrf: result.body.csrf as string }; }
+async function signup(email: string) {
+ const agent = request.agent(app); const token = (await agent.get('/api/workspace/csrf')).body.csrf as string;
+ if (db.prepare('SELECT id FROM organizations LIMIT 1').get()) {
+  // Simulate an existing separate legacy workspace without enabling new public signups.
+  const org=randomUUID(), user=randomUUID(), hash=await bcrypt.hash('synthetic-password-123',12);
+  db.prepare('INSERT INTO organizations VALUES(?,?)').run(org,'Hizaki Labs');
+  db.prepare("INSERT INTO users(id,org_id,email,password_hash,role) VALUES(?,?,?,?,'owner')").run(user,org,email,hash);
+  const result=await agent.post('/api/workspace/auth/login').set('x-csrf-token',token).send({email,password:'synthetic-password-123'});expect(result.status).toBe(200);return {agent,csrf:result.body.csrf as string};
+ }
+ const result=await agent.post('/api/workspace/auth/signup').set('x-csrf-token',token).send({ email, password: 'synthetic-password-123' }); expect(result.status).toBe(201); return { agent, csrf: result.body.csrf as string };
+}
 describe('workspace', () => {
  it('rejects unauthenticated and CSRF-less requests', async () => { expect((await request(app).get('/api/workspace/leads')).status).toBe(401); expect((await request(app).post('/api/workspace/auth/signup').send({})).status).toBe(403); });
  it('runs a scoped lead → customer → engagement and ticket workflow', async () => {
   const a = await signup('owner-a@example.test'); const b = await signup('owner-b@example.test');
+  const outsider=request.agent(app); const outsiderCsrf=(await outsider.get('/api/workspace/csrf')).body.csrf;
+  expect((await outsider.post('/api/workspace/auth/signup').set('x-csrf-token',outsiderCsrf).send({email:'blocked@example.test',password:'synthetic-password-123'})).status).toBe(409);
+  const invite=await a.agent.post('/api/workspace/team/invites').set('x-csrf-token',a.csrf).send({email:'viewer@example.test'}); expect(invite.status).toBe(201);
+  expect((await b.agent.get('/api/workspace/team')).body.invites).toHaveLength(0);
+  expect((await outsider.post('/api/workspace/auth/accept-invite').set('x-csrf-token',outsiderCsrf).send({email:'wrong@example.test',password:'synthetic-password-123',token:invite.body.token})).status).toBe(400);
+  const joined=await outsider.post('/api/workspace/auth/accept-invite').set('x-csrf-token',outsiderCsrf).send({email:'viewer@example.test',password:'synthetic-password-123',token:invite.body.token});expect(joined.status).toBe(201);
+  expect((await outsider.get('/api/workspace/me')).body.role).toBe('viewer');
+  expect((await outsider.get('/api/workspace/team')).status).toBe(403);
+  expect((await outsider.post('/api/workspace/team/invites').set('x-csrf-token',joined.body.csrf).send({email:'other@example.test'})).status).toBe(403);
+  expect((await outsider.post('/api/workspace/leads').set('x-csrf-token',joined.body.csrf).send({name:'no',email:'no@example.test'})).status).toBe(403);
+  const replay=request.agent(app);const replayCsrf=(await replay.get('/api/workspace/csrf')).body.csrf;
+  expect((await replay.post('/api/workspace/auth/accept-invite').set('x-csrf-token',replayCsrf).send({email:'viewer@example.test',password:'synthetic-password-123',token:invite.body.token})).status).toBe(400);
+  const revoked=await a.agent.post('/api/workspace/team/invites').set('x-csrf-token',a.csrf).send({email:'revoked@example.test'});
+  const inviteList=await a.agent.get('/api/workspace/team'); expect(JSON.stringify(inviteList.body)).not.toContain(revoked.body.token);
+  const inviteId=inviteList.body.invites.find((i:{email:string})=>i.email==='revoked@example.test').id;
+  expect((await b.agent.post(`/api/workspace/team/invites/${inviteId}/revoke`).set('x-csrf-token',b.csrf)).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/team/invites/${inviteId}/revoke`).set('x-csrf-token',a.csrf)).status).toBe(204);
+  expect((await replay.post('/api/workspace/auth/accept-invite').set('x-csrf-token',replayCsrf).send({email:'revoked@example.test',password:'synthetic-password-123',token:revoked.body.token})).status).toBe(400);
+  const expired=await a.agent.post('/api/workspace/team/invites').set('x-csrf-token',a.csrf).send({email:'expired@example.test'});
+  db.prepare('UPDATE team_invites SET expires_at=? WHERE email=?').run(Date.now()-1000,'expired@example.test');
+  expect((await replay.post('/api/workspace/auth/accept-invite').set('x-csrf-token',replayCsrf).send({email:'expired@example.test',password:'synthetic-password-123',token:expired.body.token})).status).toBe(400);
+  expect((await outsider.get('/api/workspace/leads')).status).toBe(200);
+  expect((await outsider.post('/api/workspace/invoices').set('x-csrf-token',joined.body.csrf).send({})).status).toBe(403);
+  const viewerId=(await a.agent.get('/api/workspace/team')).body.users.find((m:{email:string})=>m.email==='viewer@example.test').id;
+  expect((await b.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',b.csrf)).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',a.csrf)).status).toBe(204);
+  expect((await outsider.get('/api/workspace/me')).status).toBe(401);
+  const loginToken=(await replay.get('/api/workspace/csrf')).body.csrf;
+  expect((await replay.post('/api/workspace/auth/login').set('x-csrf-token',loginToken).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(401);
   expect((await a.agent.get('/api/workspace/me')).body.organization).toBe('Hizaki Labs');
   expect((await b.agent.get('/api/workspace/me')).body.organization).toBe('Hizaki Labs');
   expect((await a.agent.post('/api/workspace/leads').set('x-csrf-token',a.csrf).send({name:'Synthetic Lead',email:'lead@example.test'})).status).toBe(201);
