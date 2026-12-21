@@ -26,12 +26,21 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 4) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 5) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
-    db.transaction(() => { db.exec(sql); db.pragma(`user_version = ${i + 1}`); })();
+    db.transaction(() => {
+      db.exec(sql);
+      if (i === 4) {
+        // Version 4 briefly existed without this column during local development.
+        // Do not rebuild users or drop data; both variants migrate safely.
+        const columns = db.pragma('table_info(users)') as { name: string }[];
+        if (!columns.some(column => column.name === 'is_active')) db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1))');
+      }
+      db.pragma(`user_version = ${i + 1}`);
+    })();
   }
   return db;
 }
