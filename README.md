@@ -19,7 +19,7 @@ npm run dev
 
 After pulling updates, stop the server and run `npm ci` again before restarting. It replaces `node_modules` to match the lockfile; it does **not** delete the SQLite database or your project files. The startup preflight reports missing or mismatched direct dependencies without installing anything.
 
-Open the Vite address shown (normally http://localhost:5173). Create your own test account with a valid email address and a password of at least 12 characters (maximum 72 UTF-8 bytes); there are no default credentials. Each signup creates an independent, isolated workspace named Hizaki Labs, not a shared team account. Existing workspaces are not renamed. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup applies pending SQLite migrations through schema version 2 and never intentionally resets existing data. Back up any data before upgrading; use only synthetic data in this prototype. Migration SQL is in `migrations/`. No seed data is installed.
+Open the Vite address shown (normally http://localhost:5173). Create your own test account with a valid email address and a password of at least 12 characters (maximum 72 UTF-8 bytes); there are no default credentials. Each signup creates an independent, isolated workspace named Hizaki Labs, not a shared team account. Existing workspaces are not renamed. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup applies pending SQLite migrations through schema version 3 and never intentionally resets existing data. Back up any data before upgrading; use only synthetic data in this prototype. Migration SQL is in `migrations/`. No seed data is installed.
 
 ## Checks
 
@@ -40,3 +40,9 @@ Invoice corrections/voids, multiple line items in the UI, production-grade billi
 ## License
 
 [MIT](LICENSE). Dependencies have their own licenses.
+
+### Hizaki Labs workstreams
+
+The Workstreams area organizes local work orders into technical services, creative production, web/software, games, content, and emerging ventures (planning only). Create a customer and engagement first, then create a work order, add/check tasks and change its status. These are shared planning tools, not specialized device management, media production, deployment, AI or PC-building integrations. No files or credentials should be entered; use synthetic data only. Emerging categories do not imply current service availability.
+
+Schema version 3 adds work orders and task checklists. Back up the database before upgrading; migrations do not intentionally reset existing data.
