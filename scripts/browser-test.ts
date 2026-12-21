@@ -30,10 +30,11 @@ try {
       await page.unroute('**/api/workspace/me');
       await page.getByRole('button', { name: 'Retry' }).click();
       assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
-      await page.getByLabel('Organization name').fill('Synthetic Workspace');
+      assert.equal(await page.getByLabel('Organization name').count(), 0);
       await page.getByLabel('Email', { exact: true }).fill(`owner${viewport.width}@example.test`);
       await page.getByLabel('Password').fill('synthetic-password-123');
       await page.getByRole('button', { name: 'Create workspace' }).click();
+      await page.getByText('Hizaki Labs', { exact: true }).waitFor();
       await page.getByRole('link', { name: 'Leads', exact: true }).click();
       await page.getByLabel('Name', { exact: true }).fill('Synthetic Lead');
       await page.getByLabel('Email', { exact: true }).fill('lead@example.test');
