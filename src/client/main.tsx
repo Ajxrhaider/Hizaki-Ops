@@ -10,14 +10,15 @@ type User = { organization: string; email: string; role: string };
 type RecordItem = { id: string; name?: string; email?: string; status?: string; title?: string; customer?: string; created_at?: string };
 type Overview = { leads: number; customers: number; engagements: number; tickets: number; activity: { action: string; created_at: string }[] };
 const base = '/api/workspace';
+class RequestError extends Error { constructor(message: string, readonly status: number) { super(message); } }
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(base + path, options);
-  if (!response.ok) { const body = await response.json().catch(() => ({})) as { error?: string }; throw new Error(body.error ?? 'Request failed. Please retry.'); }
+  if (!response.ok) { const body = await response.json().catch(() => ({})) as { error?: string }; throw new RequestError(body.error ?? 'Request failed. Please retry.', response.status); }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 function App() {
   const [csrf, setCsrf] = useState(''); const [user, setUser] = useState<User | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
-  const initialize = useCallback(async () => { setLoading(true); setError(''); try { const token = await request<{ csrf: string }>('/csrf'); setCsrf(token.csrf); try { setUser(await request<User>('/me')); } catch { setUser(null); } } catch { setError('Unable to connect to the workspace API.'); } finally { setLoading(false); } }, []);
+  const initialize = useCallback(async () => { setLoading(true); setError(''); try { const token = await request<{ csrf: string }>('/csrf'); setCsrf(token.csrf); try { setUser(await request<User>('/me')); } catch (err) { if (err instanceof RequestError && err.status === 401) setUser(null); else throw err; } } catch { setError('Unable to connect to the workspace API.'); } finally { setLoading(false); } }, []);
   useEffect(() => { void initialize(); }, [initialize]);
   const write = useCallback(async <T,>(path: string, data?: unknown): Promise<T> => request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrf }, body: data === undefined ? undefined : JSON.stringify(data) }), [csrf]);
   async function authenticate(path: string, data: unknown) { const result = await write<{ csrf: string }>(path, data); setCsrf(result.csrf); setUser(await request<User>('/me')); }

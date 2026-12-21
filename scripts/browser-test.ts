@@ -22,7 +22,11 @@ try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
     try {
+      await page.route('**/api/workspace/me', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Unavailable' }) }));
       await page.goto(`http://127.0.0.1:${site.port}`, { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Workspace unavailable' }).waitFor();
+      await page.unroute('**/api/workspace/me');
+      await page.getByRole('button', { name: 'Retry' }).click();
       assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
       await page.getByLabel('Organization name').fill('Synthetic Workspace');
       await page.getByLabel('Email', { exact: true }).fill(`owner${viewport.width}@example.test`);
