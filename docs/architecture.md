@@ -1,6 +1,6 @@
 # Hizaki Ops: proposed architecture and delivery plan
 
-Status: design proposal, not an implementation or a production-readiness claim.
+Status: proposed production architecture. The current implementation is a local-only SQLite and in-memory session prototype, not a production-readiness claim. See README for implemented workflows and limitations.
 
 ## Product boundary
 

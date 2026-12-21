@@ -5,8 +5,10 @@ import react from '@vitejs/plugin-react';
 import chromium from '@sparticuz/chromium';
 import { chromium as playwright } from 'playwright-core';
 import { createApp } from '../src/server/app.js';
+import { openWorkspace } from '../src/server/workspace.js';
 
-const api = createApp().listen(0, '127.0.0.1');
+const db = openWorkspace(':memory:');
+const api = createApp({ db, secret: 'synthetic-browser-test-secret-with-sufficient-length' }).listen(0, '127.0.0.1');
 await new Promise<void>((resolve, reject) => { api.once('listening', resolve); api.once('error', reject); });
 const address = api.address();
 if (!address || typeof address === 'string') throw new Error('API did not obtain a port');
@@ -22,6 +24,27 @@ try {
     try {
       await page.goto(`http://127.0.0.1:${site.port}`, { waitUntil: 'networkidle' });
       assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
+      await page.getByLabel('Organization name').fill('Synthetic Workspace');
+      await page.getByLabel('Email', { exact: true }).fill(`owner${viewport.width}@example.test`);
+      await page.getByLabel('Password').fill('synthetic-password-123');
+      await page.getByRole('button', { name: 'Create workspace' }).click();
+      await page.getByRole('link', { name: 'Leads', exact: true }).click();
+      await page.getByLabel('Name', { exact: true }).fill('Synthetic Lead');
+      await page.getByLabel('Email', { exact: true }).fill('lead@example.test');
+      await page.getByRole('button', { name: 'Add record' }).click();
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: 'Convert' }).click();
+      await page.getByRole('link', { name: 'Engagements', exact: true }).click();
+      await page.getByLabel('Customer', { exact: true }).selectOption({ label: 'Synthetic Lead' });
+      await page.getByLabel('Title', { exact: true }).fill('Synthetic engagement');
+      await page.getByRole('button', { name: 'Add record' }).click();
+      await page.getByText('Synthetic engagement', { exact: true }).waitFor();
+      await page.getByRole('link', { name: 'Support tickets', exact: true }).click();
+      await page.getByLabel('Customer', { exact: true }).selectOption({ label: 'Synthetic Lead' });
+      await page.getByLabel('Subject', { exact: true }).fill('Synthetic request');
+      await page.getByRole('button', { name: 'Add record' }).click();
+      await page.getByText('Synthetic request', { exact: true }).waitFor();
+      await page.getByRole('link', { name: 'Invoice estimator', exact: true }).click();
       await page.getByLabel('Description').fill('Synthetic design');
       await page.getByLabel('Quantity').fill('3');
       await page.getByLabel('Unit price').fill('12.50');
@@ -43,4 +66,5 @@ try {
   await browser?.close();
   await vite.close();
   await new Promise<void>((resolve, reject) => api.close((error) => error ? reject(error) : resolve()));
+  db.close();
 }
