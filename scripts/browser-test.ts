@@ -21,6 +21,8 @@ try {
   browser = await playwright.launch({ executablePath: await chromium.executablePath(), args: chromium.args.filter((arg) => arg !== '--disable-web-security' && arg !== '--allow-running-insecure-content'), headless: true });
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+    const events: string[] = [];
+    page.on('response', response => { if (response.url().includes('/api/workspace/')) events.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`); });
     try {
       await page.route('**/api/workspace/me', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Unavailable' }) }));
       await page.goto(`http://127.0.0.1:${site.port}`, { waitUntil: 'networkidle' });
@@ -66,7 +68,7 @@ try {
       assert.equal(overflow, false, `unexpected horizontal overflow at ${viewport.width}px`);
       console.log(`Browser workflow passed at ${viewport.width}×${viewport.height}`);
     } catch (error) {
-      console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}. URL: ${page.url()} Body: ${(await page.locator('body').innerText()).slice(0, 1500).replaceAll('\n', '%0A')}`);
+      console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}. Requests: ${events.join(' | ')} URL: ${page.url()} Body: ${(await page.locator('body').innerText()).slice(0, 1500).replaceAll('\n', '%0A')}`);
       throw error;
     } finally { await page.close(); }
   }
