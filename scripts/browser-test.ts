@@ -56,7 +56,7 @@ try {
       await page.getByRole('button', { name: 'Open work order' }).click();
       await page.getByLabel('Task title').fill('Check device');
       await page.getByRole('button', { name: 'Add task' }).click();
-      await page.getByLabel('Check device').check();
+      await page.getByLabel('Check device').click();
       await page.getByText(/1\/1 tasks/).waitFor();
       await page.getByLabel('Status').selectOption('in_progress');
       await page.getByText(/in progress/).waitFor();
