@@ -3,6 +3,8 @@ import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
+import type Database from 'better-sqlite3';
+import { workspaceRouter } from './workspace.js';
 import { calculateInvoice, currency, parseMinor } from '../domain/money.js';
 
 const amount = z.string().max(13);
@@ -12,7 +14,7 @@ const requestSchema = z.object({
   taxBasisPoints: z.string().regex(/^(0|[1-9]\d{0,4})$/),
 }).strict();
 
-export function createApp() {
+export function createApp(workspace?: { db: Database.Database; secret: string }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -20,6 +22,7 @@ export function createApp() {
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false }));
   app.use(express.json({ limit: '16kb' }));
+  if (workspace) app.use('/api/workspace', workspaceRouter(workspace.db, workspace.secret));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'stateless-estimator' }));
   app.post('/api/estimate', (req, res) => {
     const parsed = requestSchema.safeParse(req.body);

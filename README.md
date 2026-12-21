@@ -1,24 +1,23 @@
 # Hizaki Ops
 
-Hizaki Ops is a planned independent CRM/ERP for customer lifecycle and business operations. **This is an early foundation, not a usable CRM/ERP.** The only UI is a stateless invoice estimator; no invoices or payments are created or saved. Do not enter confidential or real customer data. There is no authentication, database, tenant isolation, user management or audit trail yet; do not deploy this as a business application.
+Hizaki Ops is an independent CRM/ERP in early development. This iteration provides a **local-only prototype**, not a production-ready platform. Use synthetic data only. Do not expose it to untrusted users or store real customer data.
 
-## What works
+## Current workflows
 
-- Responsive React invoice estimator backed by a Node/Express TypeScript API.
-- Exact integer minor-unit arithmetic, explicit NGN, USD, EUR and GBP support, subtotal-level tax rounding and input validation. The API also limits body size and requests.
-- Pure payment-balance validation with unit tests. This is not payment processing or tax/accounting compliance.
-- [Architecture and phased roadmap](docs/architecture.md). Provider integrations and AI are not implemented.
+Create an organization and owner account, sign in, create and convert leads to customers, create and complete customer engagements, create and resolve support tickets, and view workspace counts and recent audited actions. Search filters the records already loaded in the browser. The invoice estimator calculates totals but **does not issue or save invoices or payments**.
+
+The server scopes queries to the signed-in user's organization, validates inputs, uses CSRF tokens and logs the implemented business changes. These are early controls, not an independent security review. The only implemented role is owner; invitations, role administration, password reset, durable session storage, production-grade rate limiting and session hardening remain unfinished. Sessions are stored in process memory and expire on restart. Local SQLite is not the intended production database. The server deliberately refuses `NODE_ENV=production`.
 
 ## Local development
 
-Prerequisites: Node.js 22 or later and npm. No external accounts, paid services, or secrets are needed.
+Requirements: Node.js 22+, npm and a system capable of installing the `better-sqlite3` native dependency. No paid services or credentials are needed.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the Vite address shown in the terminal (normally http://localhost:5173). Vite proxies `/api` to the local API on port 3001; no browser call to localhost is needed in remote previews. `npm run dev:server` and `npm run dev:client` start each part separately. The estimator sends inputs to the API and does not persist them. Do not expose this development configuration to untrusted networks.
+Open the Vite address shown (normally http://localhost:5173). Create your own test account; there are no default credentials. The API listens on loopback port 3001 and Vite proxies `/api` to it. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path and `PORT` for the API; the Vite proxy currently expects port 3001. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup creates schema version 1 in a new database and never intentionally resets existing data. Migration SQL is in `migrations/`. No seed data is installed.
 
 ## Checks
 
@@ -30,12 +29,12 @@ npm run build
 npm audit --audit-level=high
 ```
 
-The build writes the client to `dist/client` and the API to `dist/server`. `npm start` starts **only the API**, not the built frontend. No production serving or deployment process is provided. Tests use synthetic data. Browser tests use a bundled headless Chromium binary and require its system libraries (including NSS and NSPR); install the platform Chromium runtime libraries if it cannot launch. If installation fails, check Node/npm versions and registry access, then retry `npm ci`; if ports are occupied, stop the conflicting local process.
+Browser tests use headless Chromium and require its platform libraries, including NSS and NSPR. The build creates `dist/client` and `dist/server`; `npm start` starts only the development API, not a production application or a frontend server. If installation fails, check Node/npm, native build prerequisites and registry access. If a port is occupied, stop the conflicting process.
 
 ## Limitations and roadmap
 
-Organization setup, authentication, authorization, tenant isolation, audit logs, CRM, engagements, persistent invoices and payments, support, contracts, comprehensive browser/security tests, deployment and restore testing all remain to be built. No database, migrations, seeds, or secrets are currently used. Optional future accounts could support hosting, a managed database, private document storage, email or AI; none are needed now. Never reset or overwrite real data. See the architecture document for sequencing and safety requirements.
+Billing persistence, payment recording, richer CRM and task workflows, user and role administration, contract uploads, provider adapters, production PostgreSQL migrations, backups and restore verification, production deployment, accessibility and security review are still required. No production backup/restore procedure or deployment is offered yet. Do not reset or overwrite real data. See the [architecture plan](docs/architecture.md). Optional future accounts could support hosting, managed database, private document storage, email or AI; none are needed for the local prototype.
 
 ## License
 
-[MIT](LICENSE). Third-party dependencies have their own licenses.
+[MIT](LICENSE). Dependencies have their own licenses.
