@@ -48,6 +48,28 @@ try {
       await page.getByLabel('Title', { exact: true }).fill('Synthetic engagement');
       await page.getByRole('button', { name: 'Add record' }).click();
       await page.getByText('Synthetic engagement', { exact: true }).waitFor();
+      await page.getByRole('link', { name: 'Billing', exact: true }).click();
+      await page.getByRole('heading', { name: 'Invoices & payments' }).waitFor();
+      await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
+      await page.getByLabel('Engagement').selectOption({ label: 'Synthetic engagement' });
+      await page.getByLabel('Line description').fill('Synthetic work');
+      await page.getByLabel('Unit price', { exact: true }).fill('40.00');
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: 'Issue invoice' }).click();
+      await page.getByRole('heading', { name: 'Invoice details' }).waitFor();
+      await page.getByLabel('Payment amount (NGN)').fill('10.00');
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: 'Record payment' }).click();
+      await page.getByText(/Outstanding: NGN 30.00/).waitFor();
+      // A confirmed payment followed by a failed refresh must not look unsaved.
+      await page.route('**/api/workspace/invoices/*', route => route.request().method() === 'GET' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({error:'Unavailable'}) }) : route.continue());
+      await page.getByLabel('Payment amount (NGN)').fill('1.00');
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: 'Record payment' }).click();
+      await page.getByText(/Payment was recorded, but the balance could not refresh/).waitFor();
+      await page.unroute('**/api/workspace/invoices/*');
+      await page.getByRole('button', { name: 'View invoice' }).click();
+      await page.getByText(/Outstanding: NGN 29.00/).waitFor();
       await page.getByRole('link', { name: 'Support tickets', exact: true }).click();
       await page.getByRole('heading', { name: 'Support tickets', exact: true }).waitFor();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
