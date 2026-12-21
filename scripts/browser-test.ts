@@ -1,0 +1,46 @@
+/** Exercise the real UI and API at desktop and mobile sizes with synthetic input. */
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+import chromium from '@sparticuz/chromium';
+import { chromium as playwright } from 'playwright-core';
+import { createApp } from '../src/server/app.js';
+
+const api = createApp().listen(0, '127.0.0.1');
+await new Promise<void>((resolve, reject) => { api.once('listening', resolve); api.once('error', reject); });
+const address = api.address();
+if (!address || typeof address === 'string') throw new Error('API did not obtain a port');
+const vite = await createServer({ configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/api': `http://127.0.0.1:${address.port}` } } });
+let browser: Awaited<ReturnType<typeof playwright.launch>> | undefined;
+try {
+  await vite.listen();
+  const site = vite.httpServer?.address();
+  if (!site || typeof site === 'string') throw new Error('Vite did not obtain a port');
+  browser = await playwright.launch({ executablePath: await chromium.executablePath(), args: chromium.args.filter((arg) => arg !== '--disable-web-security' && arg !== '--allow-running-insecure-content'), headless: true });
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+    try {
+      await page.goto(`http://127.0.0.1:${site.port}`, { waitUntil: 'networkidle' });
+      assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
+      await page.getByLabel('Description').fill('Synthetic design');
+      await page.getByLabel('Quantity').fill('3');
+      await page.getByLabel('Unit price').fill('12.50');
+      await page.getByLabel(/Tax rate/).fill('750');
+      await page.getByRole('button', { name: /calculate estimate/i }).click();
+      await page.getByText('NGN 40.31').waitFor();
+      await page.getByRole('button', { name: /add line item/i }).click();
+      assert.equal(await page.locator('fieldset').count(), 2);
+      assert.equal(await page.getByText('NGN 40.31').count(), 0, 'editing invalidates the old estimate');
+      await page.getByRole('button', { name: 'Remove item 2' }).click();
+      assert.equal(await page.locator('fieldset').count(), 1);
+      assert.equal(await page.getByRole('button', { name: 'Remove item 1' }).isDisabled(), true);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      assert.equal(overflow, false, `unexpected horizontal overflow at ${viewport.width}px`);
+      console.log(`Browser workflow passed at ${viewport.width}×${viewport.height}`);
+    } finally { await page.close(); }
+  }
+} finally {
+  await browser?.close();
+  await vite.close();
+  await new Promise<void>((resolve, reject) => api.close((error) => error ? reject(error) : resolve()));
+}
