@@ -42,11 +42,13 @@ try {
       await page.getByRole('button', { name: 'Convert' }).click();
       await page.getByText(/lead@example.test.*converted/).waitFor();
       await page.getByRole('link', { name: 'Engagements', exact: true }).click();
+      await page.getByRole('heading', { name: 'Engagements', exact: true }).waitFor();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Title', { exact: true }).fill('Synthetic engagement');
       await page.getByRole('button', { name: 'Add record' }).click();
       await page.getByText('Synthetic engagement', { exact: true }).waitFor();
       await page.getByRole('link', { name: 'Support tickets', exact: true }).click();
+      await page.getByRole('heading', { name: 'Support tickets', exact: true }).waitFor();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Subject', { exact: true }).fill('Synthetic request');
       await page.getByRole('button', { name: 'Add record' }).click();
