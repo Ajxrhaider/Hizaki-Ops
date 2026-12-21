@@ -1,0 +1,179 @@
+# Otaku Sync
+
+Cross-platform anime &amp; manga progress synchronization: connect **ten
+tracking services** (AniList, MyAnimeList, Kitsu, Shikimori, Simkl,
+MangaUpdates, AniDB, Anime-Planet, MangaBaka, Anime-Oshi) to one dashboard,
+with offline-first mobile/desktop clients that reconcile by timestamp.
+
+## Monorepo layout
+
+| Path                                                                  | What it is                                                                    |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `apps/web`                                                            | Next.js 16 app — dashboard, OAuth connect flows, sync API                     |
+| `apps/docs`                                                           | Documentation site (this repo's docs app, port 3001)                          |
+| `apps/extension`                                                      | Plasmo browser-extension scaffold (DOM/cookie trackers)                       |
+| `packages/sync-core`                                                  | Shared domain core: types, conflict resolution, zod schemas, adapter registry |
+| `packages/db`                                                         | Prisma 7 schema + generated client (`prisma-client` generator)                |
+| `packages/ui`, `packages/eslint-config`, `packages/typescript-config` | Shared tooling                                                                |
+
+## Quickstart
+
+```sh
+pnpm install
+cp apps/web/.env.example apps/web/.env.local   # fill in real values
+pnpm preflight                                # preflight: env, generated client, Node
+pnpm dev                                       # web :3000, docs :3001
+```
+
+## Commands
+
+```sh
+pnpm dev            # web :3000 + docs :3001 (stable core — extension excluded)
+pnpm dev:ext        # browser-extension watcher only (Plasmo)
+pnpm dev:all        # everything, including the extension watcher
+pnpm build          # production build (runs ^db:generate first)
+pnpm check-types    # tsc across every workspace
+pnpm test           # node:test suites (sync-core: 23 specs)
+pnpm lint           # eslint across the monorepo
+pnpm db:generate    # regenerate the Prisma client
+pnpm preflight      # environment/config preflight (--fix auto-repairs)
+pnpm verify         # full local gate: format + preflight + types + lint + test + build
+pnpm smoke          # HTTP smoke test (start `pnpm dev` first)
+pnpm format         # prettier --write
+```
+
+## Get your API keys
+
+Register on these sites, then paste the values into
+`apps/web/.env.local` (local) **and** Vercel → Project → Settings →
+Environment Variables (production). Nothing else stores secrets.
+
+> **No API key exists for Jikan or AniList's GraphQL API** — both are
+> open and keyless (jikan.moe needs no registration at all). Nothing in
+> this repo asks for a Jikan key; every key below is optional, and you
+> only need **one** sign-in method (AniList is the easiest) to use the
+> app.
+
+| #   | Service                             | Where to register                                                                                                              | What to create                                                                                              | Values you get → env keys                                                                              |
+| --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1   | **Google** (sign-in)                | <https://console.cloud.google.com> → APIs & Services → Credentials                                                             | OAuth client ID → **Web application**; Authorized redirect URI: `https://<origin>/api/auth/callback/google` | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`                                                                 |
+| 2   | **Postgres** (your data)            | <https://console.neon.tech> → Connection Details → pooled URI (or Supabase: project → Connect → Connection string)             | A database; copy the **Connection URI**                                                                     | `DATABASE_URL`                                                                                         |
+| 3   | **AniList** (sign-in + tracker)     | <https://anilist.co/settings/developer> → “Create New Application” (the old `/api/v2/apps` URL 404s; one redirect URL per app) | An application; redirect URL: `https://<origin>/api/connect/anilist/callback`                               | `ANILIST_CLIENT_ID`, `ANILIST_CLIENT_SECRET`                                                           |
+| 4   | **MyAnimeList** (sign-in + tracker) | <https://myanimelist.net/apiconfig>                                                                                            | A new OAuth client; redirect URL: `https://<origin>/api/connect/myanimelist/callback`                       | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_REDIRECT_URI` (same URL)                                    |
+| 5   | **Vercel** (hosting)                | <https://vercel.com> → New Project → import this repo                                                                          | Two projects: root `apps/web`, root `apps/docs`                                                             | Paste ALL keys above + `AUTH_SECRET` + `NEXT_PUBLIC_APP_URL`/`AUTH_URL` = `https://osw.hizakilabs.com` |
+
+Where `<origin>` is `http://localhost:3000` locally and
+`https://osw.hizakilabs.com` in production. Generate the session secret
+once with `openssl rand -base64 32` → `AUTH_SECRET`.
+
+```sh
+cp apps/web/.env.example apps/web/.env.local   # then paste the values
+pnpm preflight                                 # validates everything
+pnpm db:push                                   # once: creates auth tables
+pnpm dev                                       # http://localhost:3000
+```
+
+Settings → **Setup status** shows which keys are live. AniList/MAL keys
+double as sign-in: the landing page shows **Continue with AniList /
+MyAnimeList** (no Google keys needed), and a sign-in auto-connects that
+tracker. Google sign-in appears only when its keys are set.
+
+## Environment
+
+Copy `apps/web/.env.example` → `apps/web/.env.local`. Required:
+`AUTH_SECRET`, `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` (+ `AUTH_URL` on
+Vercel). OAuth keys (Google, AniList, MAL) are optional — the matching
+connect flows report 503 until they're set, and Settings → Setup status
+lists what's missing. See the docs app (`pnpm dev` → `localhost:3001`)
+for the full reference.
+
+## Architecture notes
+
+- **Prisma 7** — generator `prisma-client` emits TypeScript into
+  `packages/db/src/generated/prisma` (gitignored, regenerated by
+  `pnpm db:generate`, which turbo runs automatically before dev/build).
+  Keep `prisma` / `@prisma/client` pinned to **7.x**; npm `latest` can point
+  at an 8.x RC. Docs: <https://prisma.io/orm/v7>.
+- **Conflict resolution** — `packages/sync-core` implements per-field,
+  timestamp-driven merges: a chapter update queued offline on mobile and a
+  later episode update from desktop both survive reconciliation.
+- **OAuth redirects use plain `<a>`** (never `next/link`) because those
+  routes leave the origin — the Next router's RSC payload fetch would fail
+  and log warnings.
+- **Health** — `GET /api/health` returns `{ status: ok|degraded, database }`
+  for uptime probes; it never exposes internals.
+- **Errors** — details are logged server-side; clients receive generic
+  messages (no `error.message` passthrough).
+- **Design system** — primary `#6366f1 / #4f46e5` (indigo), accent
+  `#10b981` (emerald), Space Grotesk headings, Inter body, dark-first UI,
+  responsive from 390 px phones to desktop.
+
+## Deployment (Vercel, free tier)
+
+1. Import the repo; set the environment variables above in project settings
+   (turbo's `globalEnv` passes them into build tasks).
+2. Build command: `pnpm build` — `db:generate` runs automatically.
+3. After schema changes only: run `pnpm db:push` locally against the
+   production `DATABASE_URL`.
+
+## Troubleshooting
+
+**`pnpm: 1: This: not found` (exit 127) inside turbo tasks** — your
+standalone pnpm shim is corrupted (its store link points at a missing
+binary). Fix:
+
+```sh
+rm -rf ~/.local/share/pnpm/bin/pnpm ~/.local/share/pnpm/store/v11/links/@pnpm
+curl -fsSL https://get.pnpm.io/install.sh | sh -
+# or, without the standalone installer:
+#   corepack enable && corepack prepare pnpm@9.0.0 --activate
+pnpm install && pnpm preflight
+```
+
+`pnpm preflight` detects this exact failure and prints the fix.
+
+**`NEXT_PUBLIC_APP_URL is not a valid absolute URL`** — the value in
+`apps/web/.env.local` must include the scheme. Preflight prints the
+offending value it found:
+
+```sh
+grep NEXT_PUBLIC_APP_URL apps/web/.env.local
+# local:  NEXT_PUBLIC_APP_URL=http://localhost:3000
+# prod:   NEXT_PUBLIC_APP_URL=https://osw.hizakilabs.com
+```
+
+**`Prisma client not generated`** — the generated client is gitignored
+and must exist before dev/build. Run `pnpm db:generate`, or auto-repair
+both this and a missing `.env.local` with:
+
+```sh
+pnpm preflight --fix
+```
+
+**Build fails fetching Google Fonts** — it shouldn't anymore: fonts are
+self-hosted via `@fontsource-variable/*` (no `fonts.googleapis.com` access
+needed at build time).
+
+**`MissingSecret` / redirect loops** — set `AUTH_SECRET`
+(`openssl rand -base64 32`) in `apps/web/.env.local`, then restart.
+(Local dev runs without it via a dev-only fallback — an empty
+`AUTH_SECRET=` line is fine too; production always requires the real
+value.)
+
+**`The datasource.url property is required in your Prisma config
+file`** — `DATABASE_URL` is unset (or empty) when `prisma db push` runs.
+The `push` script now guards this with `scripts/require-db-url.mjs` and
+prints exactly where to paste the value (`.env.local` → Neon/Supabase
+connection string); `pnpm preflight` lists it too.
+
+## Methodologies
+
+Guard scripts, narrow CI philosophy, changelog-per-PR discipline, and the
+dated feature-audit table are adopted from
+[voix-erp](https://github.com/Ajxrhaider/voix-erp). Contract Clear AI's
+methodologies could not be incorporated — the repository is not reachable
+from here (private or renamed); see `docs/feature-audit.md` for status.
+
+## License
+
+See [LICENSE.md](LICENSE.md).

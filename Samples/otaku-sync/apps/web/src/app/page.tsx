@@ -1,0 +1,232 @@
+// apps/web/src/app/page.tsx
+//
+// Public landing page. Signed-out visitors see the product pitch and the
+// sign-in options that this deployment actually has configured; anyone
+// with an active session is bounced straight to /dashboard so the page
+// doubles as a clean entry point for the app.
+//
+// Sign-in methods (server-side env reads — booleans only, nothing secret
+// escapes to the client):
+//   • Google      → NextAuth server action (AUTH_GOOGLE_ID/SECRET)
+//   • AniList     → /api/connect/anilist     (ANILIST_CLIENT_ID/SECRET)
+//                   same flow as "connect tracker", but the callback
+//                   provisions a session when the browser is signed out
+//   • MyAnimeList → /api/connect/myanimelist (MAL_CLIENT_ID/SECRET)
+// A deployment with NO keys shows disabled buttons + setup guidance
+// instead of buttons that 500.
+import { signIn, auth } from "@/auth";
+import { redirect } from "next/navigation";
+import Link from "next/link";
+
+// Feature highlights rendered on the landing card. Kept as data so copy
+// changes never touch markup structure.
+const FEATURES = [
+  {
+    title: "Ten trackers, one hub",
+    body: "AniList, MyAnimeList, Kitsu, Simkl, Shikimori, and more — connect them once and keep them in step.",
+  },
+  {
+    title: "Offline-first",
+    body: "Log episodes and chapters from your phone or desktop without a connection; changes reconcile by timestamp when you're back online.",
+  },
+  {
+    title: "Conflict-safe",
+    body: "Per-field merge rules mean a chapter update on mobile never clobbers an episode update on desktop.",
+  },
+] as const;
+
+// Which sign-in buttons does THIS deployment render? Evaluated once per
+// request on the server; only these booleans reach the client.
+const googleOn = Boolean(process.env.AUTH_GOOGLE_ID);
+const anilistOn = Boolean(
+  process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
+);
+const malOn = Boolean(
+  process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET,
+);
+const methodCount = [googleOn, anilistOn, malOn].filter(Boolean).length;
+
+export default async function Home({
+  searchParams,
+}: {
+  // Next 15+ exposes searchParams as a Promise in server components.
+  searchParams: Promise<{ from?: string }>;
+}) {
+  const session = await auth();
+  const { from } = await searchParams;
+
+  // Bounce to the dashboard ONLY on a complete session (id present).
+  // Two loop-breakers (production saw ERR_TOO_MANY_REDIRECTS at
+  // /dashboard when these were missing):
+  //   1. a session WITHOUT user.id renders this page instead of bouncing;
+  //   2. when we just arrived from the dashboard (?from=dashboard), never
+  //      bounce back — the pair of redirects is the cycle itself.
+  if (session?.user?.id && from !== "dashboard") {
+    redirect("/dashboard");
+  }
+
+  // Shared button chrome — one class string so every provider button is
+  // identical in shape (focus ring, press state, mobile full-width).
+  const btnBase =
+    "w-full flex items-center justify-center px-6 py-3 rounded-xl font-semibold transition-all shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 active:scale-[0.99]";
+
+  return (
+    <main
+      id="main"
+      className="flex min-h-screen flex-col items-center justify-center bg-gray-950 text-gray-100 p-4"
+    >
+      <div className="text-center max-w-md w-full bg-gray-900 border border-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl">
+        {/* Brand wordmark — indigo gradient per the design system */}
+        <h1 className="text-4xl font-display font-extrabold tracking-tight bg-gradient-to-r from-indigo-500 to-indigo-400 bg-clip-text text-transparent mb-2">
+          Otaku Sync
+        </h1>
+        <p className="text-gray-400 text-sm mb-8">
+          Synchronize your anime watching and manga reading progress across
+          every platform seamlessly.
+        </p>
+
+        {/* Feature highlights — quick value prop above the fold */}
+        <ul className="space-y-3 text-left mb-8">
+          {FEATURES.map((feature) => (
+            <li
+              key={feature.title}
+              className="flex gap-3 items-start bg-gray-950/60 border border-gray-800 rounded-lg p-3"
+            >
+              {/* Accent dot — emerald is the design-system accent color */}
+              <span
+                aria-hidden
+                className="mt-1.5 w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-gray-200">
+                  {feature.title}
+                </span>
+                <span className="block text-xs text-gray-500 mt-0.5">
+                  {feature.body}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        {/* ── Sign-in options ─────────────────────────────────────────── */}
+        <div className="space-y-3">
+          {/* Google — NextAuth server action, only when provider keys
+              exist: an unconfigured provider answers 500 on
+              /api/auth/signin/google. */}
+          {googleOn && (
+            <form
+              action={async () => {
+                "use server";
+                await signIn("google");
+              }}
+            >
+              <button
+                type="submit"
+                className={`${btnBase} bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-900/30 focus-visible:ring-indigo-400`}
+              >
+                <span>Sign in with Google</span>
+              </button>
+            </form>
+          )}
+
+          {/* AniList — plain <a>: the route redirects off-origin to the
+              provider consent screen (next/link would prefetch it). */}
+          {anilistOn && (
+            <a
+              href="/api/connect/anilist"
+              className={`${btnBase} bg-sky-600 hover:bg-sky-500 text-white shadow-sky-900/30 focus-visible:ring-sky-400`}
+            >
+              <span>Continue with AniList</span>
+            </a>
+          )}
+
+          {/* MyAnimeList — same bridge pattern as AniList (PKCE). */}
+          {malOn && (
+            <a
+              href="/api/connect/myanimelist"
+              className={`${btnBase} bg-blue-700 hover:bg-blue-600 text-white shadow-blue-900/30 focus-visible:ring-blue-400`}
+            >
+              <span>Continue with MyAnimeList</span>
+            </a>
+          )}
+
+          {/* Nothing configured — disabled buttons + guidance. The copy
+              is deliberately instructional (not an error): no keys are
+              a fresh-clone state, not a fault. */}
+          {methodCount === 0 && (
+            <>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className={`${btnBase} bg-gray-800 text-gray-500 border border-gray-700 cursor-not-allowed shadow-none`}
+              >
+                <span>Sign in with Google</span>
+              </button>
+              <p className="text-xs leading-relaxed bg-amber-950/50 border border-amber-900 text-amber-300 rounded-lg px-3 py-2 text-left">
+                No sign-in method is configured yet — this is expected on a
+                fresh clone. Follow the{" "}
+                <a
+                  href="https://github.com/Ajxrhaider/otaku-Sync#get-your-api-keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold underline decoration-amber-600 underline-offset-2 hover:text-amber-100"
+                >
+                  Get your API keys
+                </a>{" "}
+                guide in the docs, then add AniList (easiest), MyAnimeList, or
+                Google keys to <code className="font-mono">.env.local</code> and
+                restart the dev server.
+              </p>
+            </>
+          )}
+
+          {/* Google off but other methods work — quiet hint, not a
+              warning: the deployment is fully usable without Google. */}
+          {methodCount > 0 && !googleOn && (
+            <p className="text-[11px] text-gray-600 leading-relaxed">
+              Google sign-in is optional — set{" "}
+              <code className="font-mono text-gray-500">AUTH_GOOGLE_ID</code>/
+              <code className="font-mono text-gray-500">
+                AUTH_GOOGLE_SECRET
+              </code>{" "}
+              to add it (docs guide).
+            </p>
+          )}
+        </div>
+
+        <p className="text-xs text-gray-600 mt-4">
+          Free and open source · Works on desktop and mobile viewports
+        </p>
+      </div>
+
+      {/* Footer — quiet utility links (internal routes → Next Link) */}
+      <footer className="mt-8 text-xs text-gray-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <Link href="/status" className="hover:text-gray-400 transition-colors">
+          Status
+        </Link>
+        <span aria-hidden>·</span>
+        <a
+          href="https://github.com/Ajxrhaider/otaku-Sync#readme"
+          target="_blank"
+          rel="noreferrer"
+          className="hover:text-gray-400 transition-colors"
+        >
+          Docs
+        </a>
+        <span aria-hidden>·</span>
+        <a
+          href="https://github.com/Ajxrhaider/otaku-Sync"
+          target="_blank"
+          rel="noreferrer"
+          className="hover:text-gray-400 transition-colors"
+        >
+          GitHub
+        </a>
+        <span aria-hidden>·</span>
+        <span>AniList · MyAnimeList · Kitsu · Simkl · Shikimori</span>
+      </footer>
+    </main>
+  );
+}

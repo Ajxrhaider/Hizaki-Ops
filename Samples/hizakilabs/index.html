@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Meta Tags -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Hizaki Labs - Your Tech & Creative Partner">
+    <meta name="keywords" content="Hizaki Labs, Tech Solutions, Creative Production, Content Creation, IT Services, Web Design, Video Editing, Music Production, Game Development, AI Development, PC Building">
+    <meta name="author" content="John Hizaki">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#6366f1">
+    <meta property="og:title" content="Hizaki Labs — Ideas into experiences">
+    <meta property="og:description" content="Explore technology, creative work and projects from Hizaki Labs.">
+    <meta property="og:type" content="website">
+    <meta name="color-scheme" content="light dark">
+    <meta name="msapplication-TileColor" content="#ffffff">
+
+    <!-- The portfolio uses React; other homepage interactions progressively enhance HTML. -->
+    <script src="script.js" defer></script>
+    <script type="module" src="/js/site-app.js?v=portfolio-react-1"></script>
+
+    <!-- Prebuilt so the static site does not depend on the Tailwind CDN at runtime. -->
+    <link rel="stylesheet" href="styles/tailwind.css">
+
+    <!-- Animate.css for animations -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+
+    <!-- Custom Styles -->
+    <style>
+        .section-title {
+            position: relative;
+        }
+        .section-title::after {
+            content: '';
+            position: absolute;
+            background-color: #6366F1; /* Indigo-500 */
+            left: 50%;
+            border-radius: 2px;
+        }
+    </style>
+    <!-- Google Fonts: Inter & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@300..700&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+
+    <!-- Shared, optimized icons derived from the original Hizaki Labs artwork. -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png?v=2">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png?v=2">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Main CSS -->
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="styles/studio.css?v=catalog-2026-12">
+</head>
+<body class="antialiased font-inter text-gray-800 scroll-smooth">
+
+    <a href="#main" class="sr-only focus:not-sr-only fixed top-0 left-0 z-50 bg-primary text-white px-4 py-2 rounded-br-lg focus:not-sr-only">
+    Skip to main content
+    </a>
+    
+    <!-- ================= HEADER ================= -->
+    <header class="bg-white shadow-sm py-4 sticky top-0 z-50 backdrop-blur-md bg-opacity-80">
+        <div class="container mx-auto px-4 flex justify-between items-center">
+            <a href="#home" class="text-3xl font-bold text-indigo-700 rounded-md p-2 hover:text-indigo-900 transition-colors font-space-grotesk">Hizaki Labs</a>
+            <!-- Desktop Navigation -->
+            <nav class="hidden md:flex space-x-6">
+                <a href="#home" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Home</a>
+                <a href="#services" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Services</a>
+                <a href="/worlds/" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Worlds</a>
+                <a href="/studio/" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Studio</a>
+                <a href="/capabilities/" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Capabilities</a>
+                <a href="#portfolio" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Portfolio</a>
+                <a href="#about" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">About</a>
+                <a href="#contact" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Contact</a>
+                <a href="#socials" class="text-gray-600 hover:text-indigo-700 font-medium transition-colors rounded-md px-3 py-2">Socials</a>
+            </nav>
+            <!-- Native fallback remains usable if JavaScript cannot initialize. -->
+            <details id="mobile-nav-fallback" class="mobile-nav-fallback">
+                <summary>Menu</summary>
+                <nav aria-label="Mobile navigation">
+                    <a href="#home">Home</a><a href="#services">Services</a><a href="/worlds/">Worlds</a><a href="/studio/">Studio</a><a href="/capabilities/">Capabilities</a><a href="#portfolio">Portfolio</a><a href="#about">About</a><a href="#contact">Contact</a><a href="#socials">Socials</a>
+                </nav>
+            </details>
+            <!-- Mobile Menu Button -->
+            <button id="mobile-menu-button" hidden aria-label="Open mobile menu" aria-controls="mobile-menu" aria-expanded="false" class="mobile-menu-trigger md:hidden text-gray-600 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-md p-2">
+                <span aria-hidden="true" class="mobile-menu-icon">☰</span>
+            </button>
+        </div>
+    </header>
+    <!-- ================= MOBILE MENU ================= -->
+    <div id="mobile-menu" aria-hidden="true" class="fixed inset-0 bg-white bg-opacity-95 z-40 hidden md:hidden transition-transform duration-300 transform -translate-y-full">
+        <div class="flex justify-end p-6">
+            <button id="close-mobile-menu-button" aria-label="Close mobile menu" class="text-gray-800 text-3xl hover:text-indigo-700">&times;</button>
+        </div>
+        <nav class="flex flex-col items-center justify-center h-full text-2xl space-y-8">
+            <a href="#home" class="text-gray-800 hover:text-indigo-700 transition-colors">Home</a>
+            <a href="#services" class="text-gray-800 hover:text-indigo-700 transition-colors">Services</a>
+            <a href="/worlds/" class="text-gray-800 hover:text-indigo-700 transition-colors">Worlds</a>
+            <a href="/studio/" class="text-gray-800 hover:text-indigo-700 transition-colors">Studio</a>
+            <a href="/capabilities/" class="text-gray-800 hover:text-indigo-700 transition-colors">Capabilities</a>
+            <a href="#portfolio" class="text-gray-800 hover:text-indigo-700 transition-colors">Portfolio</a>
+            <a href="#about" class="text-gray-800 hover:text-indigo-700 transition-colors">About</a>
+            <a href="#contact" class="text-gray-800 hover:text-indigo-700 transition-colors">Contact</a>
+            <a href="#socials" class="text-gray-800 hover:text-indigo-700 transition-colors">Socials</a>
+        </nav>
+    </div>
+
+    <!-- ================= MAIN CONTENT ================= -->
+    <main id="main" role="main">
+        <!-- ===== HERO SECTION ===== -->
+        <section id="home" class="studio-hero" aria-labelledby="hero-title">
+            <div class="studio-hero__image" aria-hidden="true"></div>
+            <div class="studio-hero__content container">
+                <p class="studio-eyebrow"><span></span> INDEPENDENT STUDIO · ABUJA &amp; BEYOND</p>
+                <h1 id="hero-title">Ideas into<br><em>experiences.</em></h1>
+                <p class="studio-hero__intro">Technology, creativity and games — built with curiosity and made to move people forward.</p>
+                <div class="studio-actions">
+                    <a class="studio-button studio-button--light" href="#projects">Explore our work <span aria-hidden="true">↗</span></a>
+                    <a class="studio-button studio-button--outline" href="#contact">Start a conversation <span aria-hidden="true">→</span></a>
+                </div>
+            </div>
+            <div class="studio-hero__footer container"><span>TECHNOLOGY / CREATIVE / GAMES</span><a href="#services">SCROLL TO EXPLORE ↓</a></div>
+        </section>
+
+        <aside class="studio-announcement" aria-label="Music release">
+            <div class="container"><p><strong>UNdervolt – Overclock</strong> <span>· Music from John Hizaki</span></p><a href="/outnow/">Explore the release <span aria-hidden="true">↗</span></a></div>
+        </aside>
+
+        <!-- An editorial bridge to the studio's existing work and services. -->
+        <section class="studio-manifesto" aria-labelledby="manifesto-title">
+            <div class="studio-manifesto__inner container">
+                <div class="studio-manifesto__copy">
+                    <p class="studio-manifesto__eyebrow">THE STUDIO / WHAT WE DO</p>
+                    <h2 id="manifesto-title">Built for the <em>curious.</em></h2>
+                    <p>From useful digital tools to creative worlds, we bring ideas to life across technology, entertainment and games.</p>
+                    <a href="#services">Discover what we do <span aria-hidden="true">↗</span></a>
+                </div>
+                <div class="studio-manifesto__index" aria-label="Studio disciplines">
+                    <a href="#services"><span>01</span> Technology <span aria-hidden="true">↗</span></a>
+                    <a href="#services"><span>02</span> Creative production <span aria-hidden="true">↗</span></a>
+                    <a href="#projects"><span>03</span> Games &amp; projects <span aria-hidden="true">↗</span></a>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== SERVICES SECTION ===== -->
+        <section id="services" class="py-20 md:py-32 bg-gray-100">
+            <div class="container mx-auto px-4">
+                <div class="section-intro">
+                    <p class="section-intro__eyebrow">01 / WHAT WE DO</p>
+                    <h2>Curiosity, <em>in practice.</em></h2>
+                    <p>From the practical to the imaginative, explore the disciplines that shape Hizaki Labs.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <!-- Tech Solutions -->
+                   <article class="bg-white p-8 rounded-xl shadow-lg hover:shadow-2xl transition-all transform hover:-translate-y-2 duration-300">
+                        <div class="text-5xl text-primary mb-6 text-center">
+                            <i class="fas fa-laptop-code"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-4 text-center">Tech Solutions</h3>
+                        <ul class="space-y-3 text-gray-600">
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Laptop Repair & Diagnostics</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Operating System Installation & Setup</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Networking Solutions</span>
+                            </li>
+                        </ul>
+                    </article>
+                    <!-- Creative Production -->
+                    <article class="bg-white p-8 rounded-xl shadow-lg hover:shadow-2xl transition-all transform hover:-translate-y-2 duration-300">
+                        <div class="text-5xl text-primary mb-6 text-center">
+                            <i class="fas fa-palette"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-4 text-center">Creative Production</h3>
+                        <ul class="space-y-3 text-gray-600">
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Web Design & Development</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Video Editing & Production</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Computer Graphics & Visuals</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Music Production & Sound Design</span>
+                            </li>
+                        </ul>
+                    </article>
+                    <article class="bg-white p-8 rounded-xl shadow-lg hover:shadow-2xl transition-all transform hover:-translate-y-2 duration-300">
+                        <div class="text-5xl text-primary mb-6 text-center">
+                            <i class="fas fa-rocket"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-4 text-center">Future Ventures</h3>
+                        <ul class="space-y-3 text-gray-600">
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Game Development</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>AI Development & Integration</span>
+                            </li>
+                            <li class="flex items-start">
+                                <i class="fas fa-check-circle text-primary mr-3 mt-1 flex-shrink-0"></i>
+                                <span>Custom PC Building</span>
+                            </li>
+                        </ul>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== PORTFOLIO SECTION ===== -->
+        <section id="portfolio" class="py-20 md:py-32 bg-white">
+            <div class="container mx-auto px-4">
+                <h2 class="text-4xl font-bold text-center mb-16 font-space-grotesk relative pb-6">
+                    Portfolio &amp; selected work
+                    <span class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-16 h-1 bg-primary rounded"></span>
+                </h2>
+                <!-- The catalog is enhanced from one data source; existing content remains below. -->
+                <div id="projects" class="work-index" aria-labelledby="work-title">
+                    <div class="work-heading"><div><p class="work-kicker">01 / SELECTED WORK</p><h3 id="work-title">Ideas out in the world<span>.</span></h3></div><p>Independent ideas, digital tools and experiments — all in one place.</p></div>
+                    <!-- React mounts separately so the catalog remains available if scripts fail. -->
+                    <div id="portfolio-react" hidden></div>
+                    <div id="project-fallback">
+                        <p>Browse the first six projects below, or open the complete directory.</p>
+                        <!-- catalog-fallback:start -->
+                    <div class="work-grid work-fallback">
+                        <article class="work-card"><span class="work-card__label">HIZAKI LABS / PROJECT</span><h4>Legit BBQ presents: Brick Breaker</h4><p>A fun and quirky take on the popular brick breaker game.</p><div class="work-card__links"><a href="https://bb.hizakilabs.com/" target="_blank" rel="noopener noreferrer">View project ↗<span class="sr-only"> (opens in a new tab)</span></a> <a href="https://github.com/Ajxrhaider/Brick-Breaker" target="_blank" rel="noopener noreferrer">GitHub ↗<span class="sr-only"> (opens in a new tab)</span></a></div></article>
+                        <article class="work-card"><span class="work-card__label">HIZAKI LABS / PROJECT</span><h4>Skillpath Virtual Guide</h4><p>An AI chatbot correspondent for Skillpath International Academy.</p><div class="work-card__links"><a href="https://svg.hizakilabs.com/" target="_blank" rel="noopener noreferrer">View project ↗<span class="sr-only"> (opens in a new tab)</span></a> <a href="https://github.com/Ajxrhaider/SVG" target="_blank" rel="noopener noreferrer">GitHub ↗<span class="sr-only"> (opens in a new tab)</span></a></div></article>
+                        <article class="work-card"><span class="work-card__label">HIZAKI LABS / PROJECT</span><h4>CBT Autotest Solution</h4><p>A repository for computer-based test autotesting software.</p><div class="work-card__links"><a href="https://github.com/Ajxrhaider/Autotest-Solutions" target="_blank" rel="noopener noreferrer">View repository ↗<span class="sr-only"> (opens in a new tab)</span></a></div></article>
+                        <article class="work-card"><span class="work-card__label">HIZAKI LABS / PROJECT</span><h4>Trauma Engine</h4><p>A hopeful, open-source game engine.</p><div class="work-card__links"><a href="https://github.com/Ajxrhaider/trauma-engine" target="_blank" rel="noopener noreferrer">View repository ↗<span class="sr-only"> (opens in a new tab)</span></a></div></article>
+                        <article class="work-card"><span class="work-card__label">HIZAKI LABS / PROJECT</span><h4>WHY</h4><p>Project details are awaiting verification.</p><div class="work-card__links"><a href="https://why.hizakilabs.com/" target="_blank" rel="noopener noreferrer">View project ↗<span class="sr-only"> (opens in a new tab)</span></a></div></article>
+                        <article class="work-card"><span class="work-card__label">HIZAKI LABS / PROJECT</span><h4>GCC</h4><p>Project details are awaiting verification.</p><div class="work-card__links"><a href="https://gcc.hizakilabs.com/" target="_blank" rel="noopener noreferrer">View project ↗<span class="sr-only"> (opens in a new tab)</span></a></div></article>
+                    </div>
+                    <a class="catalog-toggle catalog-toggle--dark" href="/all-projects/">View all projects</a>
+                    <!-- catalog-fallback:end -->
+                    </div>
+                </div>
+                <div class="repository-directory">
+                    <h3>Explore the repositories</h3>
+                    <p>Browse the GitHub projects shared by Hizaki Labs. Domain-to-repository matches are not yet confirmed for every project.</p>
+                    <a href="https://github.com/Ajxrhaider" target="_blank" rel="noopener noreferrer">View GitHub profile ↗</a>
+                    <!-- repositories:start -->
+                    <ul class="repository-list">
+                        <li><a href="https://github.com/Ajxrhaider/Brick-Breaker" target="_blank" rel="noopener noreferrer">Brick-Breaker ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/emoji-alchemist" target="_blank" rel="noopener noreferrer">emoji-alchemist ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/the-gatekeeper" target="_blank" rel="noopener noreferrer">the-gatekeeper ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/replicant-interrogation" target="_blank" rel="noopener noreferrer">replicant-interrogation ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/xeno-guesser" target="_blank" rel="noopener noreferrer">xeno-guesser ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/trivia-knights" target="_blank" rel="noopener noreferrer">trivia-knights ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/murder-paradox" target="_blank" rel="noopener noreferrer">murder-paradox ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/salem-17-survival" target="_blank" rel="noopener noreferrer">salem-17-survival ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                    </ul>
+                    <details class="catalog-disclosure"><summary>Show all repositories</summary><ul class="repository-list">
+                        <li><a href="https://github.com/Ajxrhaider/rouge-text" target="_blank" rel="noopener noreferrer">rouge-text ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/test-engine" target="_blank" rel="noopener noreferrer">test-engine ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/edge-case" target="_blank" rel="noopener noreferrer">edge-case ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/repo-wrap" target="_blank" rel="noopener noreferrer">repo-wrap ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/counter-offer" target="_blank" rel="noopener noreferrer">counter-offer ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/stoic-reframer" target="_blank" rel="noopener noreferrer">stoic-reframer ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/interview-forge" target="_blank" rel="noopener noreferrer">interview-forge ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/why-tho" target="_blank" rel="noopener noreferrer">why-tho ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/past-tense" target="_blank" rel="noopener noreferrer">past-tense ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/rpg-tutor" target="_blank" rel="noopener noreferrer">rpg-tutor ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/but-why" target="_blank" rel="noopener noreferrer">but-why ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/logic-gate" target="_blank" rel="noopener noreferrer">logic-gate ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/email-polite-ifier" target="_blank" rel="noopener noreferrer">email-polite-ifier ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/infinite-flashcards" target="_blank" rel="noopener noreferrer">infinite-flashcards ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/commit-craft" target="_blank" rel="noopener noreferrer">commit-craft ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/cover-letter-ghostwriter" target="_blank" rel="noopener noreferrer">cover-letter-ghostwriter ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/jargon-buster" target="_blank" rel="noopener noreferrer">jargon-buster ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                        <li><a href="https://github.com/Ajxrhaider/Roast" target="_blank" rel="noopener noreferrer">Roast ↗<span class="sr-only"> (opens in a new tab)</span></a></li>
+                    </ul></details>
+                    <!-- repositories:end -->
+                </div>
+                <h3 class="work-more-title">More from the studio</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <!-- Spotify Podcast -->
+                    <div class="bg-gray-50 p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 flex flex-col items-center text-center">
+                        <i class="fab fa-spotify text-purple-500 text-6xl mb-4"></i>
+                        <h3 class="text-xl font-semibold text-gray-800 mb-2">Parody Radio</h3>
+                        <p class="text-gray-600 mb-4">Tune in for insights, discussions, and entertainment on various topics.</p>
+                        <a href="https://open.spotify.com/show/5kWl29kyLskkNsVgwmkfQ0?si=GBKRD7DASbi2kKWM_qU6Hw" target="_blank" rel="noopener" class="bg-purple-500 text-white px-6 py-3 rounded-full hover:bg-green-600 transition-colors font-medium">Listen Now</a>
+                    </div>
+                    <!-- YouTube - Gaming -->
+                    <div class="bg-gray-50 p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 flex flex-col items-center text-center">
+                        <i class="fab fa-youtube text-red-600 text-6xl mb-4"></i>
+                        <h3 class="text-xl font-semibold text-gray-800 mb-2">John Hizaki: Gaming Channel</h3>
+                        <p class="text-gray-600 mb-4">Join me for gaming adventures, reviews, and fun gameplay videos.</p>
+                        <a href="https://www.youtube.com/@Ajxrhaider" target="_blank" rel="noopener" class="bg-red-600 text-white px-6 py-3 rounded-full hover:bg-red-700 transition-colors font-medium">Watch Now</a>
+                    </div>
+                    <!-- YouTube - Coding -->
+                    <div class="bg-gray-50 p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 flex flex-col items-center text-center">
+                        <i class="fab fa-youtube text-red-600 text-6xl mb-4"></i>
+                        <h3 class="text-xl font-semibold text-gray-800 mb-2">YouTube: Coding / Tech Channel</h3>
+                        <p class="text-gray-600 mb-4">Tutorials, coding challenges, and discussions on software development.</p>
+                        <p class="text-gray-600 mb-4">Also expect discussions on pc building & repair, and networking tips.</p>
+                        <a href="https://www.youtube.com/@Asura.j" target="_blank" rel="noopener" class="bg-red-600 text-white px-6 py-3 rounded-full hover:bg-red-700 transition-colors font-medium">Watch Now</a>
+                    </div>
+                    <!-- Spotify Music -->
+                    <div class="bg-gray-50 p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 flex flex-col items-center text-center">
+                        <i class="fab fa-spotify text-green-500 text-6xl mb-4"></i>
+                        <h3 class="text-xl font-semibold text-gray-800 mb-2">John Hizaki</h3>
+                        <p class="text-gray-600 mb-4">High-speed Electronic fueled by Juke and Makina. This is the sound of a frenetic, retro-futuristic FPS—pure, focused combat energy.</p>
+                        <a href="https://open.spotify.com/artist/3k6Cy1fgDhQtNqc8AmayGD?si=b1Hr_N5xSfq28WBL1MWsOw" target="_blank" rel="noopener" class="bg-green-500 text-white px-6 py-3 rounded-full hover:bg-green-600 transition-colors font-medium">Listen Now</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== ABOUT SECTION ===== -->
+        <section id="about" class="py-16 md:py-24 bg-gray-50">
+            <div class="container mx-auto px-4 flex flex-col md:flex-row items-center gap-12">
+                <div class="studio-about-art md:w-1/2 flex justify-center">
+                    <img src="images/icon-512.png" width="512" height="512" loading="lazy" decoding="async" alt="Hizaki Labs circular logo with indigo border" class="rounded-full shadow-lg border-4 border-indigo-300 w-64 h-64 md:w-80 md:h-80 object-cover">
+                </div>
+                <div class="md:w-1/2 text-center md:text-left">
+                    <p class="studio-about-kicker">03 / THE STUDIO</p>
+                    <h2 class="text-4xl font-bold text-center mb-16 font-space-grotesk relative pb-6">
+                    About Hizaki Labs
+                    <span class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-16 h-1 bg-primary rounded"></span>
+                    </h2>
+                    <p class="text-lg text-gray-700 leading-relaxed mb-6">
+                        Welcome to Hizaki Labs! I'm a dedicated technician and creative professional passionate about technology and its endless possibilities. My journey began with a strong foundation in IT, specializing in laptop repair, operating system installations, and comprehensive networking solutions. I believe in providing reliable and efficient support to keep your systems running smoothly.
+                    </p>
+                    <p class="text-lg text-gray-700 leading-relaxed mb-6">
+                        Beyond the technical realm, I delve into the creative world, offering expertise in web design, video editing and production, computer graphics, and music production. My passion extends to content creation, where I host an audio Spotify podcast and manage multiple YouTube channels covering gaming, coding, and anime/memes.
+                    </p>
+                    <p class="text-lg text-gray-700 leading-relaxed">
+                        Looking ahead, Hizaki Labs is set to expand into exciting new territories, including game development, cutting-edge AI development, and bespoke PC building services. My goal is to blend technical prowess with creative vision to deliver innovative solutions and engaging experiences.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== CONTACT SECTION ===== -->
+        <section id="contact" class="py-20 md:py-32 bg-white">
+            <div class="container mx-auto px-4">
+                <h2 class="text-4xl font-bold text-center mb-16 font-space-grotesk relative pb-6">
+                    Get in Touch
+                    <span class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-16 h-1 bg-primary rounded"></span>
+                </h2>
+                <div class="max-w-3xl mx-auto bg-gray-50 p-8 rounded-xl shadow-lg">
+                    <p class="text-lg text-gray-700 text-center mb-8">
+                        Have a project in mind or need technical assistance? Feel free to reach out!
+                    </p>
+                    <!-- Contact Form -->
+                    <form id="contact-form" class="space-y-6" action="https://formspree.io/f/xldlwynl" method="POST">
+                        <div>
+                            <label for="name" class="block text-sm font-semibold text-gray-700 mb-2">
+                                Name <span class="text-red-500" aria-label="required">*</span>
+                            </label>
+                            <input type="text" id="name" name="name" autocomplete="name" aria-describedby="name-error" required aria-required="true" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors" placeholder="Your name" minlength="2" maxlength="100">
+                            <span id="name-error" class="field-error hidden text-red-500 text-sm mt-1" role="alert"></span>
+                        </div>
+
+                        <div>
+                            <label for="email" class="block text-sm font-semibold text-gray-700 mb-2">
+                                Email <span class="text-red-500" aria-label="required">*</span>
+                            </label>
+                            <input type="email" id="email" name="email" maxlength="254" autocomplete="email" aria-describedby="email-error" required aria-required="true" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors" placeholder="your.email@example.com">
+                            <span id="email-error" class="field-error hidden text-red-500 text-sm mt-1" role="alert"></span>
+                        </div>
+
+                        <div>
+                            <label for="subject" class="block text-sm font-semibold text-gray-700 mb-2">
+                                Subject <span class="text-red-500" aria-label="required">*</span>
+                            </label>
+                            <input type="text" id="subject" name="subject" aria-describedby="subject-error" required aria-required="true" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors" placeholder="What's this about?" minlength="3" maxlength="200">
+                            <span id="subject-error" class="field-error hidden text-red-500 text-sm mt-1" role="alert"></span>
+                        </div>
+
+                        <div>
+                            <label for="message" class="block text-sm font-semibold text-gray-700 mb-2">
+                                Message <span class="text-red-500" aria-label="required">*</span>
+                            </label>
+                            <textarea id="message" name="message" aria-describedby="message-error" required aria-required="true" rows="5" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors resize-none" placeholder="Tell us more about your project..." minlength="10" maxlength="5000"></textarea>
+                            <span id="message-error" class="field-error hidden text-red-500 text-sm mt-1" role="alert"></span>
+                        </div>
+
+                        <button type="submit" class="w-full bg-primary text-white py-3 rounded-lg font-semibold hover:bg-primary-dark transition-colors transform hover:-translate-y-1 duration-300 shadow-lg">
+                            Send Message <i class="fas fa-paper-plane ml-2"></i>
+                        </button>
+                    </form>
+                    <div id="form-message" class="hidden mt-6 p-4 rounded-lg text-center font-semibold" role="alert" aria-live="polite"></div>
+                    <div class="mt-10 text-center">
+                        <p class="text-lg text-gray-700 font-semibold mb-4">Or connect directly:</p>
+                        <p class="text-gray-600 mb-2"><i class="fas fa-envelope text-indigo-500 mr-2"></i> Email: <a href="mailto:info@hizakilabs.com" class="text-indigo-600 hover:underline">info@hizakilabs.com</a></p>
+                        <p class="text-gray-600"><i class="fas fa-phone-alt text-indigo-500 mr-2"></i> Phone: <a href="tel:+2349047287304" class="text-indigo-600 hover:underline">+234 904-728-7304</a></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== SOCIALS SECTION ===== -->
+        <section id="socials" class="py-20 md:py-32 bg-gray-100">
+            <div class="container mx-auto px-4">
+                <h2 class="text-4xl font-bold text-center mb-16 font-space-grotesk relative pb-6">
+                    Connect With Me
+                    <span class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-16 h-1 bg-primary rounded"></span>
+                </h2>
+                <div class="flex flex-wrap justify-center gap-8">
+                    <a href="https://open.spotify.com/artist/3k6Cy1fgDhQtNqc8AmayGD" target="_blank" rel="noopener noreferrer" class="text-5xl text-gray-600 hover:text-green-500 transition-colors transform hover:scale-125 duration-300" aria-label="Spotify Music Profile">
+                        <i class="fab fa-spotify"></i>
+                    </a>
+                    <a href="https://twitter.com/asura_java" target="_blank" rel="noopener noreferrer" class="text-5xl text-gray-600 hover:text-blue-500 transition-colors transform hover:scale-125 duration-300" aria-label="Twitter Profile">
+                        <i class="fab fa-twitter"></i>
+                    </a>
+                    <a href="https://linkedin.com/in/john-hizaki-32ba3b3b2" target="_blank" rel="noopener noreferrer" class="text-5xl text-gray-600 hover:text-blue-700 transition-colors transform hover:scale-125 duration-300" aria-label="LinkedIn Profile">
+                        <i class="fab fa-linkedin"></i>
+                    </a>
+                    <a href="https://github.com/Ajxrhaider" target="_blank" rel="noopener noreferrer" class="text-5xl text-gray-600 hover:text-gray-900 transition-colors transform hover:scale-125 duration-300" aria-label="GitHub Profile">
+                        <i class="fab fa-github"></i>
+                    </a>
+                    <a href="https://youtube.com/@Asura.j" target="_blank" rel="noopener noreferrer" class="text-5xl text-gray-600 hover:text-red-600 transition-colors transform hover:scale-125 duration-300" aria-label="YouTube Channel">
+                        <i class="fab fa-youtube"></i>
+                    </a>
+                    <a href="https://open.spotify.com/show/5kWl29kyLskkNsVgwmkfQ0?si=c826f7587da242cd" target="_blank" rel="noopener noreferrer" class="text-5xl text-gray-600 hover:text-purple-500 transition-colors transform hover:scale-125 duration-300" aria-label="Spotify Podcast">
+                        <i class="fab fa-spotify"></i>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== MODAL FOR PROJECT PREVIEW ===== -->
+        <div id="preview-modal" aria-hidden="true" class="fixed inset-0 bg-gray-900 bg-opacity-75 p-4 z-50 hidden">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-6xl h-full max-h-[90vh] flex flex-col">
+                <div class="flex justify-between items-center p-4 border-b">
+                    <h3 id="modal-title" class="text-xl font-semibold text-gray-800">Live Preview</h3>
+                    <button id="close-modal-button" class="text-gray-500 hover:text-gray-900 text-3xl font-bold">&times;</button>
+                </div>
+                <div class="flex-grow p-1">
+                    <iframe id="preview-iframe" src="" class="w-full h-full border-0" title="Project Live Preview"></iframe>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ================= FOOTER ================= -->
+    <footer class="bg-gray-800 text-white py-12 rounded-t-3xl shadow-lg">
+        <div class="container mx-auto px-4 text-center">
+            <div class="flex flex-col md:flex-row justify-between items-center mb-6">
+                <div class="mb-4 md:mb-0">
+                    <h3 class="text-2xl font-bold text-indigo-300 font-space-grotesk">Hizaki Labs</h3>
+                    <p class="text-gray-400 text-sm mt-1">Innovation & Expertise</p>
+                </div>
+                <nav class="flex flex-wrap justify-center gap-4 text-gray-300" aria-label="Footer navigation">
+                    <a href="#home" class="hover:text-white transition-colors">Home</a>
+                    <a href="#services" class="hover:text-white transition-colors">Services</a>
+                    <a href="#portfolio" class="hover:text-white transition-colors">Portfolio</a>
+                    <a href="#about" class="hover:text-white transition-colors">About</a>
+                    <a href="#contact" class="hover:text-white transition-colors">Contact</a>
+                </nav>
+                <nav class="flex flex-wrap justify-center md:justify-end gap-4 text-gray-300" aria-label="Legal navigation">
+                    <a href="/legal-notice/" class="hover:text-white transition-colors">Legal</a>
+                    <a href="/privacy-policy/" class="hover:text-white transition-colors">Privacy</a>
+                    <a href="/terms-of-service/" class="hover:text-white transition-colors">Terms</a>
+                </nav>
+            </div>
+            <div class="border-t border-gray-700 pt-6 text-gray-400 text-sm">
+                &copy; <span id="current-year"></span> Hizaki Labs. All rights reserved.
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

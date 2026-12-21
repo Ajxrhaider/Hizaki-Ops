@@ -1,0 +1,29 @@
+{
+  "name": "otaku-sync",
+  "private": true,
+  "scripts": {
+    "build": "turbo run build --env-mode=loose",
+    "db:generate": "turbo run db:generate --env-mode=loose",
+    "db:push": "pnpm --filter @otaku-sync/db push",
+    "dev": "turbo run dev --filter=web --filter=docs --env-mode=loose",
+    "dev:ext": "turbo run dev --filter=extension --env-mode=loose",
+    "dev:all": "turbo run dev --env-mode=loose",
+    "lint": "turbo run lint --env-mode=loose",
+    "test": "turbo run test --env-mode=loose",
+    "preflight": "node scripts/doctor.mjs",
+    "verify": "pnpm format:check && node scripts/doctor.mjs --ci && turbo run check-types lint test build --env-mode=loose",
+    "smoke": "node scripts/smoke.mjs",
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,md}\"",
+    "check-types": "turbo run check-types --env-mode=loose"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "5.9.2"
+  },
+  "packageManager": "pnpm@9.0.0",
+  "engines": {
+    "node": ">=18"
+  }
+}

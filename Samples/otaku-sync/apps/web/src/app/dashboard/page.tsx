@@ -1,0 +1,305 @@
+// apps/web/src/app/dashboard/page.tsx
+//
+// Main authenticated dashboard: session header, linked-tracker cards,
+// developer tools (test sync + offline queue playground), and the sync
+// activity feed. Server component — data is fetched at request time.
+import { auth, signOut } from "@/auth";
+import { redirect } from "next/navigation";
+import Image from "next/image";
+import Link from "next/link";
+import { getConnectedTrackers } from "@/lib/trackers";
+import {
+  getSyncActivityCountSafe,
+  getSyncHistorySafe,
+} from "@/lib/sync-history";
+import { listResolved } from "@/lib/sync-queue";
+import { TestSyncButton } from "./test-button";
+import { QueuePlayground } from "./components/QueuePlayground";
+import SyncActivityFeed from "@/components/SyncActivityFeed";
+
+// The two trackers whose OAuth flows are fully wired in this repo.
+// (Kitsu/Simkl/etc. land with their adapters — see packages/sync-core.)
+const TRACKERS = [
+  {
+    platform: "anilist",
+    name: "AniList",
+    initials: "AL",
+    accent: "bg-indigo-600",
+    connectHref: "/api/connect/anilist",
+  },
+  {
+    platform: "myanimelist",
+    name: "MyAnimeList",
+    initials: "MAL",
+    accent: "bg-blue-700",
+    connectHref: "/api/connect/myanimelist",
+  },
+] as const;
+
+// Server action: invalidate the session and return to the landing page.
+async function handleSignOut() {
+  "use server";
+  await signOut({ redirectTo: "/" });
+}
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  // Next 15+ exposes searchParams as a Promise in server components.
+  searchParams: Promise<{ connected?: string }>;
+}) {
+  const session = await auth();
+
+  // Unauthenticated visitors get sent to the landing page. The ?from=
+  // marker tells the landing page NOT to bounce back here — without it a
+  // flaky session (null here / present there) loops forever
+  // (ERR_TOO_MANY_REDIRECTS in production).
+  if (!session) {
+    redirect("/?from=dashboard");
+  }
+
+  const userId = session.user?.id;
+  if (!userId) {
+    // Session cookie exists but carries no user id (adapter/session edge
+    // case). NEVER redirect from this state — landing ⇄ dashboard
+    // redirects here were the production loop. Render an inline recovery
+    // card instead: sign out, sign back in, the id repopulates.
+    return (
+      <div className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8">
+        <div className="max-w-md mx-auto mt-16 bg-gray-900 border border-amber-900/60 rounded-xl p-6 shadow-xl shadow-black/20 text-center">
+          <p className="text-4xl mb-3" aria-hidden>
+            ⚠️
+          </p>
+          <h1 className="text-xl font-semibold mb-2">
+            Session needs a refresh
+          </h1>
+          <p className="text-sm text-gray-400 mb-6">
+            You&apos;re signed in, but this session has no user id yet — usually
+            after a database or auth-secret change. Signing out and back in
+            fixes it.
+          </p>
+          <form action={handleSignOut}>
+            <button
+              type="submit"
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-2.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-indigo-400"
+            >
+              Sign out and sign in again
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // Unified read (raw SQL with Prisma fallback — see lib/trackers.ts),
+  // plus server-side initial data for the feed and queue widgets so both
+  // render fully on first paint (no fetch-in-effect on the client).
+  const [trackers, history, activityCount] = await Promise.all([
+    getConnectedTrackers(userId),
+    getSyncHistorySafe(userId),
+    // True total for the stat card — the feed above is capped at 10 rows,
+    // so history.length would under-report for active accounts.
+    getSyncActivityCountSafe(userId),
+  ]);
+  const connectedSet = new Set(trackers.map((t) => t.platform));
+  const usernameFor = (platform: string) =>
+    trackers.find((t) => t.platform === platform)?.username;
+  const initialResolved = listResolved(userId);
+
+  // ?connected=<platform> is appended by OAuth callbacks after a successful
+  // link — surface a confirmation banner for it.
+  const { connected } = await searchParams;
+  const justConnected =
+    connected && TRACKERS.some((t) => t.platform === connected)
+      ? TRACKERS.find((t) => t.platform === connected)!
+      : null;
+
+  return (
+    <div
+      id="main"
+      tabIndex={-1}
+      className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8 outline-none"
+    >
+      <div className="max-w-4xl mx-auto">
+        {/* ── Header ─────────────────────────────────────────────── */}
+        <header className="flex flex-wrap justify-between items-center gap-4 border-b border-gray-800 pb-6 mb-6 sm:mb-8">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight">
+              Otaku Sync Dashboard
+            </h1>
+            <p className="text-gray-400 mt-1 text-sm sm:text-base truncate">
+              Logged in as {session.user?.name ?? "unknown user"}
+            </p>
+          </div>
+
+          {/* flex-wrap: on narrow phones the four controls wrap to a
+              second row instead of overflowing the viewport (320px) */}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {/* Sign-out: server action posted via a plain form */}
+            <form action={handleSignOut}>
+              <button
+                type="submit"
+                className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+              >
+                Sign out
+              </button>
+            </form>
+
+            {session.user?.image && (
+              <Image
+                src={session.user.image}
+                alt="Your avatar"
+                width={48}
+                height={48}
+                priority
+                className="w-12 h-12 rounded-full border border-gray-700 shadow-sm bg-gray-900"
+              />
+            )}
+
+            {/* Status — public health page; internal route → Next Link */}
+            <Link
+              href="/status"
+              className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+            >
+              Status
+            </Link>
+
+            {/* Settings shortcut — internal route, Next Link is correct */}
+            <Link
+              href="/settings"
+              className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+            >
+              Settings
+            </Link>
+          </div>
+        </header>
+
+        {/* ── OAuth success banner ───────────────────────────────── */}
+        {justConnected && (
+          <div
+            role="status"
+            className="mb-6 flex items-center gap-3 bg-emerald-950/60 border border-emerald-800 text-emerald-300 px-4 py-3 rounded-lg text-sm"
+          >
+            <span aria-hidden className="text-base">
+              ✅
+            </span>
+            <span>
+              <strong>{justConnected.name}</strong> connected successfully —
+              progress sync is now enabled for this account.
+            </span>
+          </div>
+        )}
+
+        {/* ── Summary stats ───────────────────────────────────────── */}
+        {/* Three at-a-glance cards: connection coverage, activity
+            volume, and recency. Data already fetched above — zero extra
+            queries. Grid is 2-up on phones, 3-up from lg (mobile first). */}
+        <section
+          aria-label="Sync summary"
+          className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6"
+        >
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Trackers connected
+            </p>
+            <p className="text-xl sm:text-2xl font-display font-bold text-gray-100 mt-1">
+              {connectedSet.size}{" "}
+              <span className="text-sm font-medium text-gray-500">
+                / {TRACKERS.length}
+              </span>
+            </p>
+          </div>
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Sync events
+            </p>
+            <p className="text-xl sm:text-2xl font-display font-bold text-gray-100 mt-1">
+              {/* null (DB unreachable) renders "—" — never a wrong number */}
+              {activityCount ?? "—"}
+            </p>
+          </div>
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20 col-span-2 lg:col-span-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Last sync
+            </p>
+            <p className="text-xl sm:text-2xl font-display font-bold text-gray-100 mt-1">
+              {history[0]
+                ? new Date(history[0].createdAt).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                  })
+                : "Never"}
+            </p>
+          </div>
+        </section>
+
+        {/* ── Linked trackers ────────────────────────────────────── */}
+        <section className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-6 shadow-xl shadow-black/20 mb-6">
+          <h2 className="text-xl font-semibold mb-2 text-gray-200">
+            Linked Trackers
+          </h2>
+          <p className="text-sm text-gray-400 mb-6">
+            Connect your services to synchronize your streaming and reading
+            history across platforms automatically.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {TRACKERS.map((tracker) => {
+              const isConnected = connectedSet.has(tracker.platform);
+              const username = usernameFor(tracker.platform);
+
+              return (
+                <div
+                  key={tracker.platform}
+                  className="flex items-center justify-between gap-3 p-4 bg-gray-950 border border-gray-800 rounded-lg"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div
+                      className={`w-12 h-12 ${tracker.accent} rounded-lg flex items-center justify-center font-bold text-white shadow-md shrink-0`}
+                      aria-hidden
+                    >
+                      {tracker.initials}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-medium text-gray-200">
+                        {tracker.name}
+                      </h3>
+                      <p className="text-sm text-gray-400 truncate">
+                        {isConnected
+                          ? `Connected as ${username ?? "user"}`
+                          : "Not connected"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isConnected ? (
+                    <span className="text-xs font-bold text-emerald-400 bg-emerald-950 border border-emerald-800 px-3 py-1.5 rounded-full shrink-0">
+                      Active
+                    </span>
+                  ) : (
+                    // Plain <a> on purpose: these routes redirect to external
+                    // OAuth providers, so they must leave the Next router
+                    // (never <Link> — see the RSC fetch rule).
+                    <a
+                      href={tracker.connectHref}
+                      className="text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white px-5 py-2 rounded-lg transition-colors shadow-md shrink-0 focus-visible:ring-2 focus-visible:ring-indigo-400"
+                    >
+                      Connect
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Developer tools: webhook simulator (AniList) + offline queue */}
+          <TestSyncButton isConnected={connectedSet.has("anilist")} />
+          <QueuePlayground initialResolved={initialResolved} />
+        </section>
+
+        {/* ── Sync history feed ──────────────────────────────────── */}
+        <SyncActivityFeed initialActivities={history} />
+      </div>
+    </div>
+  );
+}

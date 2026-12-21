@@ -1,0 +1,44 @@
+// apps/web/src/lib/setup-status.ts
+//
+// Shared "which provider keys does this deployment have" checklist —
+// BOOLEANS ONLY, never values: this array is rendered on the public
+// /status page as well as Settings, so nothing secret may ever enter it.
+// Consumed by app/settings/page.tsx (Setup status section) and
+// app/status/page.tsx — keeping it here guarantees the two views can
+// never disagree about what is configured.
+//
+// AniList/MAL rows say "sign-in + connect" because those keys do DOUBLE
+// duty: they power the tracker-connect flow AND the landing page's
+// "Continue with AniList / MyAnimeList" sign-in buttons (a deployment
+// with no Google keys can still fully sign in — see lib/oauth-signin.ts).
+// The Session-secret row reflects AUTH_SECRET presence (trimmed): in dev
+// an empty value runs on auth.ts's local fallback (still worth setting),
+// in production preflight blocks the deploy without a real one.
+export type SetupRow = {
+  /** Human-readable label shown in the checklist UI. */
+  label: string;
+  /** True when both halves of the credential pair are present in env. */
+  ok: boolean;
+};
+
+export const SETUP_STATUS: readonly SetupRow[] = [
+  {
+    label: "Google sign-in",
+    ok: Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET),
+  },
+  {
+    label: "AniList sign-in + connect",
+    ok: Boolean(
+      process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
+    ),
+  },
+  {
+    label: "MyAnimeList sign-in + connect",
+    ok: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
+  },
+  {
+    label: "Session secret (AUTH_SECRET)",
+    ok: Boolean(process.env.AUTH_SECRET?.trim()),
+  },
+  { label: "Database", ok: Boolean(process.env.DATABASE_URL) },
+] as const;

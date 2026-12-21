@@ -1,0 +1,38 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "tsx --test src/lib/rate-limit.test.ts",
+    "check-types": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@auth/pg-adapter": "^1.11.2",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@neondatabase/serverless": "^1.1.0",
+    "@otaku-sync/db": "workspace:*",
+    "@otaku-sync/sync-core": "workspace:*",
+    "next": "16.5.3",
+    "next-auth": "5.0.0-beta.31",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "babel-plugin-react-compiler": "1.0.0",
+    "eslint": "^9",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.22.4",
+    "typescript": "^5"
+  }
+}
