@@ -22,6 +22,25 @@ describe('workspace', () => {
   expect((await a.agent.post(`/api/workspace/leads/${leads[0]!.id}/convert`).set('x-csrf-token',a.csrf)).status).toBe(404);
   expect((await b.agent.post('/api/workspace/engagements').set('x-csrf-token',b.csrf).send({customerId,title:'Hidden'})).status).toBe(404);
   const engagement=await a.agent.post('/api/workspace/engagements').set('x-csrf-token',a.csrf).send({customerId,title:'Project'}); expect(engagement.status).toBe(201);
+  // Work orders and their checklists remain isolated even when IDs are known.
+  const work = { engagementId:engagement.body.id, category:'technical', title:'Diagnostic intake' };
+  expect((await b.agent.post('/api/workspace/work-orders').set('x-csrf-token',b.csrf).send(work)).status).toBe(404);
+  expect((await a.agent.post('/api/workspace/work-orders').set('x-csrf-token',a.csrf).send({...work,category:'invalid'})).status).toBe(400);
+  expect((await a.agent.post('/api/workspace/work-orders').send(work)).status).toBe(403);
+  const order=await a.agent.post('/api/workspace/work-orders').set('x-csrf-token',a.csrf).send(work); expect(order.status).toBe(201);
+  expect((await b.agent.get(`/api/workspace/work-orders/${order.body.id}/tasks`)).status).toBe(404);
+  expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',b.csrf).send({status:'completed'})).status).toBe(404);
+  expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks`).set('x-csrf-token',b.csrf).send({title:'Bad'})).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks`).set('x-csrf-token',a.csrf).send({title:' '})).status).toBe(400);
+  const task=await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks`).set('x-csrf-token',a.csrf).send({title:'Check device'}); expect(task.status).toBe(201);
+  expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',b.csrf).send({completed:true})).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',a.csrf).send({completed:'true'})).status).toBe(400);
+  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',a.csrf).send({completed:true})).status).toBe(204);
+  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',a.csrf).send({status:'in_progress'})).status).toBe(204);
+  expect((await a.agent.get('/api/workspace/work-orders?category=technical')).body).toMatchObject([{title:'Diagnostic intake',status:'in_progress',task_count:1,completed_count:1}]);
+  expect((await a.agent.get('/api/workspace/work-orders?category=creative')).body).toEqual([]);
+  expect((await b.agent.get('/api/workspace/work-orders?category=technical')).body).toEqual([]);
+  expect((await a.agent.get(`/api/workspace/work-orders/${order.body.id}/tasks`)).body).toMatchObject([{title:'Check device',completed:1}]);
   const invoiceRequest = { customerId, engagementId: engagement.body.id, requestKey: randomUUID(), currency: 'NGN', taxBasisPoints: '750', lines: [{ description: 'Service', quantity: '3', unitPrice: '12.50' }] };
   expect((await b.agent.post('/api/workspace/invoices').set('x-csrf-token',b.csrf).send(invoiceRequest)).status).toBe(404);
   const invoice = await a.agent.post('/api/workspace/invoices').set('x-csrf-token',a.csrf).send(invoiceRequest); expect(invoice.status).toBe(201);
