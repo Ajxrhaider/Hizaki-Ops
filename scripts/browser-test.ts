@@ -23,6 +23,9 @@ try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
     const events: string[] = [];
+    const checkLayout = async () => {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `unexpected horizontal overflow at ${viewport.width}px on ${page.url()}`);
+    };
     page.on('response', response => { if (response.url().includes('/api/workspace/')) events.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`); });
     try {
       await page.route('**/api/workspace/me', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Unavailable' }) }));
@@ -43,6 +46,8 @@ try {
       await page.getByLabel('Password').fill('synthetic-password-123');
       await page.getByRole('button', { name: viewport.width === 1440 ? 'Create workspace' : 'Sign in', exact: true }).first().click();
       await page.getByText('Hizaki Labs', { exact: true }).waitFor();
+      await page.getByRole('heading', {name:'Your operations, in view.'}).waitFor();
+      await checkLayout();
       if (viewport.width === 1440) {
         await page.getByRole('link', {name:'Team',exact:true}).click();
         await page.getByLabel('Invitee email').fill('viewer-browser@example.test');
@@ -66,6 +71,8 @@ try {
         } finally { await viewer.close(); }
       }
       await page.getByRole('link', { name: 'Leads', exact: true }).click();
+      await page.getByRole('heading', {name:'Leads', exact:true}).waitFor();
+      await checkLayout();
       await page.getByLabel('Name', { exact: true }).fill('Synthetic Lead');
       await page.getByLabel('Email', { exact: true }).fill('lead@example.test');
       await page.getByRole('button', { name: 'Add record' }).click();
@@ -74,12 +81,20 @@ try {
       await page.getByText(/lead@example.test.*converted/).waitFor();
       await page.getByRole('link', { name: 'Engagements', exact: true }).click();
       await page.getByRole('heading', { name: 'Engagements', exact: true }).waitFor();
+      await checkLayout();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Title', { exact: true }).fill('Synthetic engagement');
       await page.getByRole('button', { name: 'Add record' }).click();
       await page.getByText('Synthetic engagement', { exact: true }).waitFor();
+      await page.getByRole('link', { name: 'Customers', exact: true }).click();
+      await page.getByRole('heading', {name:'Customers',exact:true}).waitFor();
+      await checkLayout();
       await page.getByRole('link', { name: 'Workstreams', exact: true }).click();
+      await page.getByRole('heading', {name:'Workstreams',exact:true}).waitFor();
+      await checkLayout();
       await page.getByRole('link', { name: /Technical services/ }).click();
+      await page.getByRole('heading', {name:'Technical services'}).waitFor();
+      await checkLayout();
       await page.getByLabel('Engagement').selectOption({ label: 'Synthetic Lead · Synthetic engagement' });
       await page.getByLabel('Work order title').fill('Synthetic diagnosis');
       await page.getByRole('button', { name: 'Add work order' }).click();
@@ -95,6 +110,7 @@ try {
       await page.getByText('No work orders in this workstream yet.').waitFor();
       await page.getByRole('link', { name: 'Billing', exact: true }).click();
       await page.getByRole('heading', { name: 'Invoices & payments' }).waitFor();
+      await checkLayout();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Engagement').selectOption({ label: 'Synthetic engagement' });
       await page.getByLabel('Line description').fill('Synthetic work');
@@ -117,6 +133,7 @@ try {
       await page.getByText(/Outstanding: NGN 29.00/).waitFor();
       await page.getByRole('link', { name: 'Support tickets', exact: true }).click();
       await page.getByRole('heading', { name: 'Support tickets', exact: true }).waitFor();
+      await checkLayout();
       await page.getByLabel('Customer').selectOption({ label: 'Synthetic Lead' });
       await page.getByLabel('Subject', { exact: true }).fill('Synthetic request');
       await page.getByRole('button', { name: 'Add record' }).click();
