@@ -50,3 +50,7 @@ Schema version 3 adds work orders and task checklists. Back up the database befo
 Schema version 4 adds team invitations and an authoritative access role. The legacy users.role column remains for migration compatibility and is not used for authorization; do not edit the database directly. Viewer access includes billing data. Owners can deactivate viewers, but reactivation is not yet implemented.
 
 Schema version 5 safely adds a missing team activation column to early version 4 development databases, if needed. It preserves existing accounts and records.
+
+## Hosted deployment status
+
+The Vercel URL is not currently a working application. A separate PostgreSQL schema and offline tests are an experimental foundation only; no hosted backend or database is connected. See [hosted architecture and outstanding work](docs/hosted-deployment.md).

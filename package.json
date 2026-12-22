@@ -21,6 +21,7 @@
     "predev:client": "node scripts/check-dependencies.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@sparticuz/chromium": "^158.0.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
