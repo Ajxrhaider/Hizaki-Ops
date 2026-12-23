@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { registerBillingRoutes } from './billing.js';
 import { registerWorkOrderRoutes } from './work-orders.js';
+import { registerCustomerActivity } from './customer-activity.js';
 
 declare module 'express-session' { interface SessionData { userId?: string; csrf?: string } }
 export type User = { id: string; org_id: string; email: string; role: 'owner' | 'viewer'; org_name: string };
@@ -26,9 +27,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 5) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 6) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -116,6 +117,7 @@ export function workspaceRouter(db: Database.Database, secret: string) {
     router.post(`/${table}`, requireUser, (req,res) => { const u = findUser(req)!; const v = item.safeParse(req.body); if (!v.success) return res.status(400).json({ error: 'Choose a customer and provide a title.' }); const customer = db.prepare('SELECT id FROM customers WHERE id=? AND org_id=?').get(v.data.customerId,u.org_id); if (!customer) return res.status(404).json({ error: 'Customer not found.' }); const record = id(); db.transaction(() => { db.prepare(`INSERT INTO ${table}(id,org_id,customer_id,${field},status) VALUES(?,?,?,?,?)`).run(record,u.org_id,v.data.customerId,v.data.title,initial); audit(u,`${table}.created`,record); })(); return res.status(201).json({ id: record }); });
     router.post(`/${table}/:id/complete`, requireUser, (req,res) => { const u = findUser(req)!; const status = table === 'engagements' ? 'completed' : 'resolved'; const changed = db.transaction(() => { const result = db.prepare(`UPDATE ${table} SET status=? WHERE id=? AND org_id=? AND status=?`).run(status,req.params.id,u.org_id,initial); if (result.changes) audit(u,`${table}.${status}`,String(req.params.id)); return result.changes; })(); return changed ? res.status(204).end() : res.status(404).json({ error: 'Record not found or already completed.' }); });
   }
+  registerCustomerActivity(router, db, requireUser, findUser, audit);
   registerBillingRoutes(router, db, requireUser, findUser, audit);
   registerWorkOrderRoutes(router, db, requireUser, findUser, audit);
   return router;

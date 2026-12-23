@@ -86,3 +86,6 @@
   .workspace-step { padding: 16px 0; }
   .workspace-content-body .metrics { gap: 10px; }
 }
+
+/* Customer activity cards keep long notes readable without changing the main layout. */
+.activity-section{padding-top:18px;margin-top:18px;border-top:1px solid #344158}.activity-section h3{font-size:1rem;margin:0 0 14px}.activity-form{display:grid;gap:14px;margin-top:20px}.activity-form textarea{width:100%;min-width:0;resize:vertical;border:1px solid #41506a;border-radius:7px;color:#f5f7ff;background:#0b1425;padding:12px;font:inherit;line-height:1.5}.activity-form textarea:focus-visible{outline:3px solid #34d399;outline-offset:3px}.customer-note{align-items:flex-start;flex-direction:column;gap:6px}.customer-note p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;color:#e6eaf7}.customer-note small{color:#aebbd0;font-size:.72rem}.customer-activity .list-head .secondary{margin:0}
