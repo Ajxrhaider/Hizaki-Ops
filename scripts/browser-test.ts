@@ -119,7 +119,7 @@ try {
       await page.getByText('Synthetic overdue call',{exact:true}).waitFor();
       page.once('dialog',dialog=>dialog.accept());
       await page.getByRole('button',{name:'Reopen: Synthetic overdue call'}).click();
-      await page.getByText('No matching follow-ups.').waitFor();
+      await page.getByText('Synthetic overdue call',{exact:true}).waitFor({state:'hidden'});
       await page.getByLabel('Show follow-ups').selectOption('open');
       await page.getByText('Synthetic overdue call',{exact:true}).waitFor();
       await checkLayout();
