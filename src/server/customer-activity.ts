@@ -10,6 +10,14 @@ const noteInput = z.object({ body: z.string().trim().min(1).max(2000) }).strict(
 const followupInput = z.object({ title: z.string().trim().min(1).max(160), dueDate: z.iso.date().nullable() }).strict();
 export function registerCustomerActivity(router: Router, db: Database.Database, requireUser: RequestHandler, findUser: (req: Request) => User | undefined, audit: (user: User, action: string, id: string) => void) {
   const exists = (org: string, id: string) => !!db.prepare('SELECT id FROM customers WHERE org_id=? AND id=?').get(org, id);
+  // No date is interpreted by the server: the interface labels overdue using the viewer's local calendar.
+  router.get('/followups', requireUser, (req,res) => {
+    const u=findUser(req)!;
+    return res.json(db.prepare(`SELECT f.id,f.customer_id,c.name AS customer,f.title,f.due_date,f.status,f.created_at
+      FROM customer_followups f JOIN customers c ON c.org_id=f.org_id AND c.id=f.customer_id
+      WHERE f.org_id=? ORDER BY CASE f.status WHEN 'open' THEN 0 ELSE 1 END,
+      CASE WHEN f.due_date IS NULL THEN 1 ELSE 0 END, f.due_date, f.rowid DESC`).all(u.org_id));
+  });
   router.get('/customers/:id/activity', requireUser, (req, res) => {
     const u=findUser(req)!, customer=String(req.params.id);
     if (!exists(u.org_id,customer)) return res.status(404).json({error:'Customer not found.'});
