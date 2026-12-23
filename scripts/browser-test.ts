@@ -1,6 +1,5 @@
 /** Exercise the real UI and API at desktop and mobile sizes with synthetic input. */
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import chromium from '@sparticuz/chromium';
@@ -8,19 +7,21 @@ import { chromium as playwright } from 'playwright-core';
 import { createApp } from '../src/server/app.js';
 import { openWorkspace } from '../src/server/workspace.js';
 
-const db = openWorkspace(':memory:');
-const api = createApp({ db, secret: 'synthetic-browser-test-secret-with-sufficient-length' }).listen(0, '127.0.0.1');
-await new Promise<void>((resolve, reject) => { api.once('listening', resolve); api.once('error', reject); });
-const address = api.address();
-if (!address || typeof address === 'string') throw new Error('API did not obtain a port');
-const vite = await createServer({ configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/api': `http://127.0.0.1:${address.port}` } } });
 let browser: Awaited<ReturnType<typeof playwright.launch>> | undefined;
 try {
-  await vite.listen();
-  const site = vite.httpServer?.address();
-  if (!site || typeof site === 'string') throw new Error('Vite did not obtain a port');
   browser = await playwright.launch({ executablePath: await chromium.executablePath(), args: chromium.args.filter((arg) => arg !== '--disable-web-security' && arg !== '--allow-running-insecure-content'), headless: true });
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    // Independent in-memory servers prevent one viewport consuming the other's rate limit.
+    const db = openWorkspace(':memory:');
+    const api = createApp({ db, secret: 'synthetic-browser-test-secret-with-sufficient-length' }).listen(0, '127.0.0.1');
+    await new Promise<void>((resolve, reject) => { api.once('listening', resolve); api.once('error', reject); });
+    const address = api.address();
+    if (!address || typeof address === 'string') throw new Error('API did not obtain a port');
+    const vite = await createServer({ configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/api': `http://127.0.0.1:${address.port}` } } });
+    try {
+    await vite.listen();
+    const site = vite.httpServer?.address();
+    if (!site || typeof site === 'string') throw new Error('Vite did not obtain a port');
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
     const events: string[] = [];
     const checkLayout = async () => {
@@ -35,16 +36,10 @@ try {
       await page.getByRole('button', { name: 'Retry' }).click();
       assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
       assert.equal(await page.getByLabel('Organization name').count(), 0);
-      if (viewport.width === 1440) await page.getByRole('button', {name:'First-time setup'}).click();
-      else {
-        // Seed a legacy isolated workspace in this in-memory test database only.
-        const org=randomUUID(); const existing=db.prepare('SELECT password_hash FROM users LIMIT 1').get() as {password_hash:string};
-        db.prepare('INSERT INTO organizations VALUES(?,?)').run(org,'Hizaki Labs');
-        db.prepare("INSERT INTO users(id,org_id,email,password_hash,role) VALUES(?,?,?,?,'owner')").run(randomUUID(),org,`owner${viewport.width}@example.test`,existing.password_hash);
-      }
+      await page.getByRole('button', {name:'First-time setup'}).click();
       await page.getByLabel('Email', { exact: true }).fill(`owner${viewport.width}@example.test`);
       await page.getByLabel('Password').fill('synthetic-password-123');
-      await page.getByRole('button', { name: viewport.width === 1440 ? 'Create workspace' : 'Sign in', exact: true }).first().click();
+      await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
       await page.getByText('Hizaki Labs', { exact: true }).waitFor();
       await page.getByRole('heading', {name:'Your operations, in view.'}).waitFor();
       await checkLayout();
@@ -89,6 +84,19 @@ try {
       await page.getByRole('link', { name: 'Customers', exact: true }).click();
       await page.getByRole('heading', {name:'Customers',exact:true}).waitFor();
       await checkLayout();
+      await page.getByRole('button', {name:'View customer'}).click();
+      await page.getByLabel('New note').fill('Synthetic customer note');
+      await page.getByRole('button', {name:'Add note'}).click();
+      await page.getByText('Synthetic customer note').waitFor();
+      await page.getByLabel('Follow-up title').fill('Synthetic check in');
+      await page.getByLabel('Due date (optional)').fill('2026-12-30');
+      await page.getByRole('button', {name:'Add follow-up'}).click();
+      await page.getByText('Synthetic check in').waitFor();
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', {name:'Complete follow-up'}).click();
+      await page.getByText('Due 2026-12-30 · completed').waitFor();
+      await checkLayout();
+      await page.getByRole('button', {name:'Close details'}).click();
       await page.getByRole('link', { name: 'Workstreams', exact: true }).click();
       await page.getByRole('heading', {name:'Workstreams',exact:true}).waitFor();
       await checkLayout();
@@ -158,10 +166,12 @@ try {
       console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}. Requests: ${events.join(' | ')} URL: ${page.url()} Body: ${(await page.locator('body').innerText()).slice(0, 1500).replaceAll('\n', '%0A')}`);
       throw error;
     } finally { await page.close(); }
+    } finally {
+      await vite.close();
+      await new Promise<void>((resolve, reject) => api.close((error) => error ? reject(error) : resolve()));
+      db.close();
+    }
   }
 } finally {
   await browser?.close();
-  await vite.close();
-  await new Promise<void>((resolve, reject) => api.close((error) => error ? reject(error) : resolve()));
-  db.close();
 }

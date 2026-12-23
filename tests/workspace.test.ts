@@ -46,12 +46,6 @@ describe('workspace', () => {
   expect((await replay.post('/api/workspace/auth/accept-invite').set('x-csrf-token',replayCsrf).send({email:'expired@example.test',password:'synthetic-password-123',token:expired.body.token})).status).toBe(400);
   expect((await outsider.get('/api/workspace/leads')).status).toBe(200);
   expect((await outsider.post('/api/workspace/invoices').set('x-csrf-token',joined.body.csrf).send({})).status).toBe(403);
-  const viewerId=(await a.agent.get('/api/workspace/team')).body.users.find((m:{email:string})=>m.email==='viewer@example.test').id;
-  expect((await b.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',b.csrf)).status).toBe(404);
-  expect((await a.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',a.csrf)).status).toBe(204);
-  expect((await outsider.get('/api/workspace/me')).status).toBe(401);
-  const loginToken=(await replay.get('/api/workspace/csrf')).body.csrf;
-  expect((await replay.post('/api/workspace/auth/login').set('x-csrf-token',loginToken).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(401);
   expect((await a.agent.get('/api/workspace/me')).body.organization).toBe('Hizaki Labs');
   expect((await b.agent.get('/api/workspace/me')).body.organization).toBe('Hizaki Labs');
   expect((await a.agent.post('/api/workspace/leads').set('x-csrf-token',a.csrf).send({name:'Synthetic Lead',email:'lead@example.test'})).status).toBe(201);
@@ -60,6 +54,28 @@ describe('workspace', () => {
   expect((await b.agent.post(`/api/workspace/leads/${leads[0]!.id}/convert`).set('x-csrf-token',b.csrf)).status).toBe(404);
   const conversion=await a.agent.post(`/api/workspace/leads/${leads[0]!.id}/convert`).set('x-csrf-token',a.csrf); expect(conversion.status).toBe(201); const customerId=conversion.body.id as string;
   expect((await a.agent.post(`/api/workspace/leads/${leads[0]!.id}/convert`).set('x-csrf-token',a.csrf)).status).toBe(404);
+  // Customer notes and follow-ups are tenant-scoped, audited and owner-writable only.
+  expect((await b.agent.get(`/api/workspace/customers/${customerId}/activity`)).status).toBe(404);
+  expect((await b.agent.post(`/api/workspace/customers/${customerId}/notes`).set('x-csrf-token',b.csrf).send({body:'Other tenant'})).status).toBe(404);
+  expect((await outsider.post(`/api/workspace/customers/${customerId}/notes`).set('x-csrf-token',joined.body.csrf).send({body:'Viewer'})).status).toBe(403);
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/notes`).send({body:'No CSRF'})).status).toBe(403);
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/notes`).set('x-csrf-token',a.csrf).send({body:'  '})).status).toBe(400);
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/notes`).set('x-csrf-token',a.csrf).send({body:'x'.repeat(2001)})).status).toBe(400);
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups`).set('x-csrf-token',a.csrf).send({title:'Call',dueDate:'2026-02-30'})).status).toBe(400);
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/notes`).set('x-csrf-token',a.csrf).send({body:'Synthetic note'})).status).toBe(201);
+  const followup=await a.agent.post(`/api/workspace/customers/${customerId}/followups`).set('x-csrf-token',a.csrf).send({title:'Check in',dueDate:'2026-12-30'});expect(followup.status).toBe(201);
+  const activity=await outsider.get(`/api/workspace/customers/${customerId}/activity`);expect(activity.body.notes).toMatchObject([{body:'Synthetic note'}]);expect(activity.body.followups).toMatchObject([{title:'Check in',due_date:'2026-12-30',status:'open'}]);
+  expect((await outsider.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',joined.body.csrf)).status).toBe(403);
+  expect((await b.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',b.csrf)).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(204);
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(404);
+  expect((await a.agent.get(`/api/workspace/customers/${customerId}/activity`)).body.followups[0].status).toBe('completed');
+  const viewerId=(await a.agent.get('/api/workspace/team')).body.users.find((m:{email:string})=>m.email==='viewer@example.test').id;
+  expect((await b.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',b.csrf)).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',a.csrf)).status).toBe(204);
+  expect((await outsider.get('/api/workspace/me')).status).toBe(401);
+  const loginToken=(await replay.get('/api/workspace/csrf')).body.csrf;
+  expect((await replay.post('/api/workspace/auth/login').set('x-csrf-token',loginToken).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(401);
   expect((await b.agent.post('/api/workspace/engagements').set('x-csrf-token',b.csrf).send({customerId,title:'Hidden'})).status).toBe(404);
   const engagement=await a.agent.post('/api/workspace/engagements').set('x-csrf-token',a.csrf).send({customerId,title:'Project'}); expect(engagement.status).toBe(201);
   // Work orders and their checklists remain isolated even when IDs are known.
