@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 const db = new PGlite();
 const orgA=randomUUID(), orgB=randomUUID(), customerA=randomUUID(), customerB=randomUUID(), engagementA=randomUUID(), userA=randomUUID();
 beforeAll(async()=>{
- for (const name of ['001_workspace_foundation.sql','002_customer_followups.sql']) await db.exec(readFileSync(new URL(`../migrations/postgres/${name}`,import.meta.url),'utf8'));
+ for (const name of ['001_workspace_foundation.sql','002_customer_followups.sql','003_service_desks.sql']) await db.exec(readFileSync(new URL(`../migrations/postgres/${name}`,import.meta.url),'utf8'));
  await db.query('INSERT INTO hizaki.organizations(id,name) VALUES($1,$2),($3,$4)',[orgA,'Synthetic A',orgB,'Synthetic B']);
  await db.query("INSERT INTO hizaki.users(id,org_id,email,password_hash,access_role) VALUES($1,$2,'owner@example.test','synthetic','owner')",[userA,orgA]);
  await db.query("INSERT INTO hizaki.customers(id,org_id,name,email) VALUES($1,$2,'A','a@example.test'),($3,$4,'B','b@example.test')",[customerA,orgA,customerB,orgB]);
@@ -15,6 +15,9 @@ beforeAll(async()=>{
 afterAll(async()=>db.close());
 describe('isolated PostgreSQL foundation',()=>{
  it('rejects cross-tenant references and mismatched invoice customers',async()=>{
+  const work=randomUUID(); await db.query("INSERT INTO hizaki.work_orders(id,org_id,engagement_id,category,title,status) VALUES($1,$2,$3,'technical','Test','queued')",[work,orgA,engagementA]);
+  await expect(db.query("INSERT INTO hizaki.service_details(org_id,work_order_id,category,item,summary,stage,version) VALUES($1,$2,'creative','test','test','review',1)",[orgA,work])).rejects.toThrow();
+  await expect(db.query("INSERT INTO hizaki.service_details(org_id,work_order_id,category,item,summary,stage,version) VALUES($1,$2,'technical','test','test','received',1)",[orgB,work])).rejects.toThrow();
   await expect(db.query("INSERT INTO hizaki.customer_notes(id,org_id,customer_id,body) VALUES($1,$2,$3,'private')",[randomUUID(),orgB,customerA])).rejects.toThrow();
   await expect(db.query("INSERT INTO hizaki.tickets(id,org_id,customer_id,subject,status) VALUES($1,$2,$3,'test','open')",[randomUUID(),orgB,customerA])).rejects.toThrow();
   await expect(db.query("INSERT INTO hizaki.invoices(id,org_id,customer_id,engagement_id,currency,tax_basis_points,subtotal_minor,tax_minor,total_minor,request_key) VALUES($1,$2,$3,$4,'NGN',0,100,0,100,$5)",[randomUUID(),orgB,customerB,engagementA,randomUUID()])).rejects.toThrow();

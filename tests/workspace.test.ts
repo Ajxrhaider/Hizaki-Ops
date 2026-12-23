@@ -70,12 +70,6 @@ describe('workspace', () => {
   expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(204);
   expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(404);
   expect((await a.agent.get(`/api/workspace/customers/${customerId}/activity`)).body.followups[0].status).toBe('completed');
-  const viewerId=(await a.agent.get('/api/workspace/team')).body.users.find((m:{email:string})=>m.email==='viewer@example.test').id;
-  expect((await b.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',b.csrf)).status).toBe(404);
-  expect((await a.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',a.csrf)).status).toBe(204);
-  expect((await outsider.get('/api/workspace/me')).status).toBe(401);
-  const loginToken=(await replay.get('/api/workspace/csrf')).body.csrf;
-  expect((await replay.post('/api/workspace/auth/login').set('x-csrf-token',loginToken).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(401);
   expect((await b.agent.post('/api/workspace/engagements').set('x-csrf-token',b.csrf).send({customerId,title:'Hidden'})).status).toBe(404);
   const engagement=await a.agent.post('/api/workspace/engagements').set('x-csrf-token',a.csrf).send({customerId,title:'Project'}); expect(engagement.status).toBe(201);
   // Work orders and their checklists remain isolated even when IDs are known.
@@ -84,6 +78,35 @@ describe('workspace', () => {
   expect((await a.agent.post('/api/workspace/work-orders').set('x-csrf-token',a.csrf).send({...work,category:'invalid'})).status).toBe(400);
   expect((await a.agent.post('/api/workspace/work-orders').send(work)).status).toBe(403);
   const order=await a.agent.post('/api/workspace/work-orders').set('x-csrf-token',a.csrf).send(work); expect(order.status).toBe(201);
+  // Specialized pages never cross tenants or workstream categories; revisions prevent silent overwrites.
+  const deskPath=`/api/workspace/service-desks/technical/${order.body.id}`;
+  const desk={item:'Synthetic laptop',summary:'Does not start',stage:'received',expectedVersion:0};
+  expect((await b.agent.get(deskPath)).status).toBe(404);
+  expect((await b.agent.post(deskPath).set('x-csrf-token',b.csrf).send(desk)).status).toBe(404);
+  expect((await outsider.get(deskPath)).status).toBe(200);
+  expect((await outsider.post(deskPath).set('x-csrf-token',joined.body.csrf).send(desk)).status).toBe(403);
+  expect((await a.agent.post(deskPath).send(desk)).status).toBe(403);
+  expect((await a.agent.post(deskPath).set('x-csrf-token',a.csrf).send({...desk,stage:'approved'})).status).toBe(400);
+  expect((await a.agent.post(deskPath).set('x-csrf-token',a.csrf).send({...desk,item:' '})).status).toBe(400);
+  expect((await a.agent.post(`/api/workspace/service-desks/creative/${order.body.id}`).set('x-csrf-token',a.csrf).send({...desk,stage:'review'})).status).toBe(404);
+  expect((await a.agent.post(deskPath).set('x-csrf-token',a.csrf).send(desk)).body.version).toBe(1);
+  expect((await a.agent.post(deskPath).set('x-csrf-token',a.csrf).send({...desk,summary:'Stale update'})).status).toBe(409);
+  expect((await a.agent.get(deskPath)).body.details).toMatchObject({summary:'Does not start',version:1});
+  db.exec("CREATE TRIGGER synthetic_audit_failure BEFORE INSERT ON audit_events WHEN NEW.action='technical_desk.saved' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
+  expect((await a.agent.post(deskPath).set('x-csrf-token',a.csrf).send({...desk,stage:'diagnosing',expectedVersion:1})).status).toBe(500);
+  db.exec('DROP TRIGGER synthetic_audit_failure');
+  expect((await a.agent.get(deskPath)).body.details).toMatchObject({stage:'received',version:1});
+  expect((await a.agent.post(deskPath).set('x-csrf-token',a.csrf).send({...desk,stage:'diagnosing',expectedVersion:1})).body.version).toBe(2);
+  const creative=await a.agent.post('/api/workspace/work-orders').set('x-csrf-token',a.csrf).send({engagementId:engagement.body.id,category:'creative',title:'Video edit'});
+  expect(creative.status).toBe(201);
+  expect((await a.agent.post(`/api/workspace/service-desks/creative/${creative.body.id}`).set('x-csrf-token',a.csrf).send({item:'Video',summary:'Synthetic brief',stage:'production',expectedVersion:0})).status).toBe(200);
+  expect((await a.agent.get('/api/workspace/service-desks/creative')).body).toMatchObject([{title:'Video edit',stage:'production',version:1}]);
+  const viewerId=(await a.agent.get('/api/workspace/team')).body.users.find((m:{email:string})=>m.email==='viewer@example.test').id;
+  expect((await b.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',b.csrf)).status).toBe(404);
+  expect((await a.agent.post(`/api/workspace/team/members/${viewerId}/deactivate`).set('x-csrf-token',a.csrf)).status).toBe(204);
+  expect((await outsider.get('/api/workspace/me')).status).toBe(401);
+  const loginToken=(await replay.get('/api/workspace/csrf')).body.csrf;
+  expect((await replay.post('/api/workspace/auth/login').set('x-csrf-token',loginToken).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(401);
   expect((await b.agent.get(`/api/workspace/work-orders/${order.body.id}/tasks`)).status).toBe(404);
   expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',b.csrf).send({status:'completed'})).status).toBe(404);
   expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks`).set('x-csrf-token',b.csrf).send({title:'Bad'})).status).toBe(404);
@@ -94,7 +117,7 @@ describe('workspace', () => {
   expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',a.csrf).send({completed:true})).status).toBe(204);
   expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',a.csrf).send({status:'in_progress'})).status).toBe(204);
   expect((await a.agent.get('/api/workspace/work-orders?category=technical')).body).toMatchObject([{title:'Diagnostic intake',status:'in_progress',task_count:1,completed_count:1}]);
-  expect((await a.agent.get('/api/workspace/work-orders?category=creative')).body).toEqual([]);
+  expect((await a.agent.get('/api/workspace/work-orders?category=creative')).body).toMatchObject([{title:'Video edit'}]);
   expect((await b.agent.get('/api/workspace/work-orders?category=technical')).body).toEqual([]);
   expect((await a.agent.get(`/api/workspace/work-orders/${order.body.id}/tasks`)).body).toMatchObject([{title:'Check device',completed:1}]);
   const invoiceRequest = { customerId, engagementId: engagement.body.id, requestKey: randomUUID(), currency: 'NGN', taxBasisPoints: '750', lines: [{ description: 'Service', quantity: '3', unitPrice: '12.50' }] };
