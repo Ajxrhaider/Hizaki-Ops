@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 const db = new PGlite();
 const orgA=randomUUID(), orgB=randomUUID(), customerA=randomUUID(), customerB=randomUUID(), engagementA=randomUUID(), userA=randomUUID();
 beforeAll(async()=>{
- for (const name of ['001_workspace_foundation.sql','002_customer_followups.sql','003_service_desks.sql']) await db.exec(readFileSync(new URL(`../migrations/postgres/${name}`,import.meta.url),'utf8'));
+ for (const name of ['001_workspace_foundation.sql','002_customer_followups.sql','003_service_desks.sql','004_followup_queue.sql']) await db.exec(readFileSync(new URL(`../migrations/postgres/${name}`,import.meta.url),'utf8'));
  await db.query('INSERT INTO hizaki.organizations(id,name) VALUES($1,$2),($3,$4)',[orgA,'Synthetic A',orgB,'Synthetic B']);
  await db.query("INSERT INTO hizaki.users(id,org_id,email,password_hash,access_role) VALUES($1,$2,'owner@example.test','synthetic','owner')",[userA,orgA]);
  await db.query("INSERT INTO hizaki.customers(id,org_id,name,email) VALUES($1,$2,'A','a@example.test'),($3,$4,'B','b@example.test')",[customerA,orgA,customerB,orgB]);

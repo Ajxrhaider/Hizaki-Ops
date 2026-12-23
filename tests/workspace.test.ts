@@ -1,13 +1,15 @@
 /** Authorization, tenant isolation, CSRF and transactional workflow tests. */
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { openWorkspace } from '../src/server/workspace.js';
 import { createApp } from '../src/server/app.js';
-const db = openWorkspace(':memory:');
-const app = createApp({ db, secret: 'synthetic-test-only-secret-with-sufficient-length' });
-afterAll(() => db.close());
+// Isolate request counters and synthetic data without weakening the application rate limiter.
+let db: ReturnType<typeof openWorkspace>;
+let app: ReturnType<typeof createApp>;
+beforeEach(()=>{db=openWorkspace(':memory:');app=createApp({db,secret:'synthetic-test-only-secret-with-sufficient-length'});});
+afterEach(()=>db.close());
 async function signup(email: string) {
  const agent = request.agent(app); const token = (await agent.get('/api/workspace/csrf')).body.csrf as string;
  if (db.prepare('SELECT id FROM organizations LIMIT 1').get()) {
@@ -64,12 +66,18 @@ describe('workspace', () => {
   expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups`).set('x-csrf-token',a.csrf).send({title:'Call',dueDate:'2026-02-30'})).status).toBe(400);
   expect((await a.agent.post(`/api/workspace/customers/${customerId}/notes`).set('x-csrf-token',a.csrf).send({body:'Synthetic note'})).status).toBe(201);
   const followup=await a.agent.post(`/api/workspace/customers/${customerId}/followups`).set('x-csrf-token',a.csrf).send({title:'Check in',dueDate:'2026-12-30'});expect(followup.status).toBe(201);
+  expect((await request(app).get('/api/workspace/followups')).status).toBe(401);
+  expect((await b.agent.get('/api/workspace/followups')).body).toEqual([]);
+  expect((await outsider.get('/api/workspace/followups')).body).toMatchObject([{customer_id:customerId,customer:'Synthetic Lead',title:'Check in',status:'open'}]);
+  expect((await a.agent.get('/api/workspace/overview')).body.followups).toBe(1);
   const activity=await outsider.get(`/api/workspace/customers/${customerId}/activity`);expect(activity.body.notes).toMatchObject([{body:'Synthetic note'}]);expect(activity.body.followups).toMatchObject([{title:'Check in',due_date:'2026-12-30',status:'open'}]);
   expect((await outsider.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',joined.body.csrf)).status).toBe(403);
   expect((await b.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',b.csrf)).status).toBe(404);
   expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(204);
   expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(404);
   expect((await a.agent.get(`/api/workspace/customers/${customerId}/activity`)).body.followups[0].status).toBe('completed');
+  expect((await a.agent.get('/api/workspace/overview')).body.followups).toBe(0);
+  expect((await a.agent.get('/api/workspace/followups')).body).toMatchObject([{title:'Check in',status:'completed'}]);
   expect((await b.agent.post('/api/workspace/engagements').set('x-csrf-token',b.csrf).send({customerId,title:'Hidden'})).status).toBe(404);
   const engagement=await a.agent.post('/api/workspace/engagements').set('x-csrf-token',a.csrf).send({customerId,title:'Project'}); expect(engagement.status).toBe(201);
   // Work orders and their checklists remain isolated even when IDs are known.
