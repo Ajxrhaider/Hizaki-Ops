@@ -108,7 +108,7 @@ try {
       await page.getByLabel('Search follow-ups').fill('Synthetic');
       page.once('dialog',dialog=>dialog.accept());
       await page.getByRole('button',{name:'Complete: Synthetic overdue call'}).click();
-      await page.getByText('No follow-ups in this view.').waitFor();
+      await page.getByText('No matching follow-ups.').waitFor();
       await page.getByLabel('Show follow-ups').selectOption('completed');
       await page.getByText('Synthetic overdue call',{exact:true}).waitFor();
       await checkLayout();
