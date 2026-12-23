@@ -40,6 +40,12 @@ export function registerCustomerActivity(router: Router, db: Database.Database, 
     const id=randomUUID(); db.transaction(()=>{db.prepare("INSERT INTO customer_followups(id,org_id,customer_id,title,due_date,status) VALUES(?,?,?,?,?,'open')").run(id,u.org_id,customer,parsed.data.title,parsed.data.dueDate);audit(u,'customer_followup.created',id);})();
     return res.status(201).json({id});
   });
+  // Reopening is conditional on the current status, so a stale request cannot silently change an open item.
+  router.post('/customers/:id/followups/:followupId/reopen', requireUser, (req,res) => {
+    const u=findUser(req)!;
+    const changed=db.transaction(()=>{const result=db.prepare("UPDATE customer_followups SET status='open' WHERE org_id=? AND customer_id=? AND id=? AND status='completed'").run(u.org_id,req.params.id,req.params.followupId);if(result.changes)audit(u,'customer_followup.reopened',String(req.params.followupId));return result.changes;})();
+    return changed ? res.status(204).end() : res.status(404).json({error:'Completed follow-up not found.'});
+  });
   router.post('/customers/:id/followups/:followupId/complete', requireUser, (req,res) => {
     const u=findUser(req)!;
     const changed=db.transaction(()=>{const result=db.prepare("UPDATE customer_followups SET status='completed' WHERE org_id=? AND customer_id=? AND id=? AND status='open'").run(u.org_id,req.params.id,req.params.followupId);if(result.changes)audit(u,'customer_followup.completed',String(req.params.followupId));return result.changes;})();
