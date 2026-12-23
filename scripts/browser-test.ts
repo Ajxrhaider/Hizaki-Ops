@@ -93,7 +93,13 @@ try {
       await page.getByRole('button', {name:'Add follow-up'}).click();
       await page.getByText('Synthetic check in').waitFor();
       page.once('dialog', dialog => dialog.accept());
-      await page.getByRole('button', {name:'Complete follow-up'}).click();
+      await page.getByRole('button', {name:'Complete: Synthetic check in'}).click();
+      await page.getByText('Due 2026-12-30 · completed').waitFor();
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', {name:'Reopen: Synthetic check in'}).click();
+      await page.getByText('Due 2026-12-30 · open').waitFor();
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', {name:'Complete: Synthetic check in'}).click();
       await page.getByText('Due 2026-12-30 · completed').waitFor();
       await page.getByLabel('Follow-up title').fill('Synthetic overdue call');
       await page.getByLabel('Due date (optional)').fill('2000-01-01');
@@ -110,6 +116,11 @@ try {
       await page.getByRole('button',{name:'Complete: Synthetic overdue call'}).click();
       await page.getByText('No matching follow-ups.').waitFor();
       await page.getByLabel('Show follow-ups').selectOption('completed');
+      await page.getByText('Synthetic overdue call',{exact:true}).waitFor();
+      page.once('dialog',dialog=>dialog.accept());
+      await page.getByRole('button',{name:'Reopen: Synthetic overdue call'}).click();
+      await page.getByText('No matching follow-ups.').waitFor();
+      await page.getByLabel('Show follow-ups').selectOption('open');
       await page.getByText('Synthetic overdue call',{exact:true}).waitFor();
       await checkLayout();
       await page.getByRole('link',{name:'View customer: Synthetic Lead'}).first().click();

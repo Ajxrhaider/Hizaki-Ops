@@ -63,4 +63,4 @@ Technical bench records device/equipment, reported issue and a manually chosen s
 
 ### Follow-up queue
 
-The Follow-ups page lists customer follow-ups, with search, open/completed/overdue filters and a link back to customer details. Overdue status uses the viewing device’s local calendar date; refresh for current data. No reminders or notifications are sent. Schema version 8 adds an index only; back up before upgrading.
+The Follow-ups page lists customer follow-ups, with search, open/completed/overdue filters and a link back to customer details. Owners can reopen a completed follow-up from the queue or customer details; the transition is audited. Overdue status uses the viewing device’s local calendar date; refresh for current data. No reminders or notifications are sent. Schema version 8 adds an index only; back up before upgrading.

@@ -14,7 +14,15 @@ export function Followups({read,write,canWrite}:{read:Read;write:Write;canWrite:
  // Re-evaluate the local calendar while this page stays open across midnight.
  useEffect(()=>{const timer=window.setInterval(()=>setToday(localCalendarDate(new Date())),60_000);return()=>window.clearInterval(timer);},[]);
  async function refresh(){setBusy(true);setError('');try{await load();}catch(e){setError(e instanceof Error?e.message:'Unable to load follow-ups.');}finally{setBusy(false);}}
- async function complete(item:Followup){if(busy||!confirm(`Mark this follow-up complete?`))return;setBusy(true);setError('');let saved=false;try{await write(`/customers/${item.customer_id}/followups/${item.id}/complete`);saved=true;await load();}catch(e){if(saved)setItems(null);setError(saved?'Follow-up completed, but the list could not refresh. Refresh before taking another action.':e instanceof Error?`${e.message} Refresh to check the latest state.`:'Update not confirmed. Refresh to check the latest state.');}finally{setBusy(false);}}
+ // After any uncertain mutation, discard the list until a fresh server read succeeds.
+ async function changeStatus(item:Followup,action:'complete'|'reopen'){
+  if(busy||!confirm(action==='complete'?'Mark this follow-up complete?':'Reopen this follow-up?'))return;
+  setBusy(true);setError('');let saved=false;
+  try{await write(`/customers/${item.customer_id}/followups/${item.id}/${action}`);saved=true;await load();}
+  catch(e){setItems(null);setError(saved?'Follow-up updated, but the list could not refresh. Use Refresh before taking another action.':e instanceof Error?`${e.message} Refresh to check the latest state.`:'Update not confirmed. Refresh to check the latest state.');}
+  finally{setBusy(false);}
+ }
+
  const filtered=items?.filter(item=>{
   const status=filter==='all'||(filter==='overdue'?isOverdue(item.status,item.due_date,today):item.status===filter);
   return status && [item.title,item.customer].some(value=>value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
@@ -25,7 +33,7 @@ export function Followups({read,write,canWrite}:{read:Read;write:Write;canWrite:
   <section className="panel"><div className="list-head"><div><p className="eyebrow">CUSTOMER / NEXT STEPS</p><h2>Follow-up queue</h2></div><button type="button" className="secondary" disabled={busy} onClick={()=>void refresh()}>Refresh</button></div>
    <p className="muted">Add follow-ups from a customer’s details. Filter and search the records loaded on this page.</p>
    <div className="followup-filters"><label>Show<select aria-label="Show follow-ups" value={filter} onChange={e=>setFilter(e.target.value as Filter)}><option value="open">Open</option><option value="overdue">Overdue</option><option value="completed">Completed</option><option value="all">All</option></select></label><label>Search follow-ups<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer or follow-up" /></label></div>
-   {items===null?<p className="muted">{error?'Follow-ups unavailable. Use Refresh to try again.':'Loading follow-ups…'}</p>:filtered?.length?<div className="record-list">{filtered.map(item=><article className="record followup-record" key={item.id}><div><strong>{item.title}</strong><p>{item.customer} · {item.due_date?`Due ${item.due_date}`:'No due date'} · {item.status}{isOverdue(item.status,item.due_date,today)?' · Overdue':''}</p></div><div className="record-actions"><NavLink className="secondary" aria-label={`View customer: ${item.customer}`} to={`/customers?customerId=${encodeURIComponent(item.customer_id)}`}>View customer</NavLink>{canWrite&&item.status==='open'&&<button type="button" className="secondary" aria-label={`Complete: ${item.title}`} disabled={busy} onClick={()=>void complete(item)}>Complete</button>}</div></article>)}</div>:<p className="muted">{search?'No matching follow-ups.':'No follow-ups in this view.'}</p>}
+   {items===null?<p className="muted">{error?'Follow-ups unavailable. Use Refresh to try again.':'Loading follow-ups…'}</p>:filtered?.length?<div className="record-list">{filtered.map(item=><article className="record followup-record" key={item.id}><div><strong>{item.title}</strong><p>{item.customer} · {item.due_date?`Due ${item.due_date}`:'No due date'} · {item.status}{isOverdue(item.status,item.due_date,today)?' · Overdue':''}</p></div><div className="record-actions"><NavLink className="secondary" aria-label={`View customer: ${item.customer}`} to={`/customers?customerId=${encodeURIComponent(item.customer_id)}`}>View customer</NavLink>{canWrite&&<button type="button" className="secondary" aria-label={`${item.status==='open'?'Complete':'Reopen'}: ${item.title}`} disabled={busy} onClick={()=>void changeStatus(item,item.status==='open'?'complete':'reopen')}>{item.status==='open'?'Complete':'Reopen'}</button>}</div></article>)}</div>:<p className="muted">{search?'No matching follow-ups.':'No follow-ups in this view.'}</p>}
   </section>
  </WorkspacePage>;
 }

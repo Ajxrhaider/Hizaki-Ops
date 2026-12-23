@@ -147,5 +147,25 @@ describe('workspace', () => {
   const overview=await a.agent.get('/api/workspace/overview'); expect(overview.body).toMatchObject({leads:1,customers:1,engagements:1,tickets:1}); expect(overview.body.activity.length).toBeGreaterThanOrEqual(5);
   expect((await a.agent.post('/api/workspace/auth/logout').set('x-csrf-token',a.csrf)).status).toBe(204); expect((await a.agent.get('/api/workspace/me')).status).toBe(401);
  });
+ it('reopens completed follow-ups with authorization and audit', async()=>{
+  const a=await signup('owner-a@example.test'), b=await signup('owner-b@example.test');
+  const outsider=request.agent(app), token=(await outsider.get('/api/workspace/csrf')).body.csrf;
+  const invite=await a.agent.post('/api/workspace/team/invites').set('x-csrf-token',a.csrf).send({email:'viewer@example.test'});
+  const joined=await outsider.post('/api/workspace/auth/accept-invite').set('x-csrf-token',token).send({email:'viewer@example.test',password:'synthetic-password-123',token:invite.body.token});
+  const lead=await a.agent.post('/api/workspace/leads').set('x-csrf-token',a.csrf).send({name:'Synthetic Lead',email:'lead@example.test'});
+  const customer=await a.agent.post(`/api/workspace/leads/${lead.body.id}/convert`).set('x-csrf-token',a.csrf); const customerId=customer.body.id as string;
+  const followup=await a.agent.post(`/api/workspace/customers/${customerId}/followups`).set('x-csrf-token',a.csrf).send({title:'Check in',dueDate:'2026-12-30'});
+  expect((await a.agent.post(`/api/workspace/customers/${customerId}/followups/${followup.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(204);
+  // Reopening preserves the original item, is audited, and rejects unauthorized or stale transitions.
+  const reopenPath=`/api/workspace/customers/${customerId}/followups/${followup.body.id}/reopen`;
+  expect((await request(app).post(reopenPath)).status).toBe(403); // CSRF guard runs before authentication.
+  expect((await outsider.post(reopenPath).set('x-csrf-token',joined.body.csrf)).status).toBe(403);
+  expect((await b.agent.post(reopenPath).set('x-csrf-token',b.csrf)).status).toBe(404);
+  expect((await a.agent.post(reopenPath)).status).toBe(403);
+  expect((await a.agent.post(reopenPath).set('x-csrf-token',a.csrf)).status).toBe(204);
+  expect((await a.agent.post(reopenPath).set('x-csrf-token',a.csrf)).status).toBe(404);
+  expect((await a.agent.get('/api/workspace/overview')).body).toMatchObject({followups:1,activity:expect.arrayContaining([expect.objectContaining({action:'customer_followup.reopened'})])});
+  expect((await a.agent.get(`/api/workspace/customers/${customerId}/activity`)).body.followups[0]).toMatchObject({id:followup.body.id,title:'Check in',due_date:'2026-12-30',status:'open'});
+ });
  it('requires correct credentials and regenerates session on login', async()=> { const u=await signup('login@example.test'); await u.agent.post('/api/workspace/auth/logout').set('x-csrf-token',u.csrf); const token=(await u.agent.get('/api/workspace/csrf')).body.csrf; expect((await u.agent.post('/api/workspace/auth/login').set('x-csrf-token',token).send({email:'login@example.test',password:'wrong-password-123'})).status).toBe(401); const result=await u.agent.post('/api/workspace/auth/login').set('x-csrf-token',token).send({email:'login@example.test',password:'synthetic-password-123'}); expect(result.status).toBe(200); expect(result.body.csrf).not.toBe(token); });
 });
