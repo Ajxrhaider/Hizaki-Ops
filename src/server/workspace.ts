@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { registerBillingRoutes } from './billing.js';
 import { registerWorkOrderRoutes } from './work-orders.js';
 import { registerCustomerActivity } from './customer-activity.js';
+import { registerServiceDesks } from './service-desks.js';
 
 declare module 'express-session' { interface SessionData { userId?: string; csrf?: string } }
 export type User = { id: string; org_id: string; email: string; role: 'owner' | 'viewer'; org_name: string };
@@ -27,9 +28,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 6) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 7) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -118,6 +119,7 @@ export function workspaceRouter(db: Database.Database, secret: string) {
     router.post(`/${table}/:id/complete`, requireUser, (req,res) => { const u = findUser(req)!; const status = table === 'engagements' ? 'completed' : 'resolved'; const changed = db.transaction(() => { const result = db.prepare(`UPDATE ${table} SET status=? WHERE id=? AND org_id=? AND status=?`).run(status,req.params.id,u.org_id,initial); if (result.changes) audit(u,`${table}.${status}`,String(req.params.id)); return result.changes; })(); return changed ? res.status(204).end() : res.status(404).json({ error: 'Record not found or already completed.' }); });
   }
   registerCustomerActivity(router, db, requireUser, findUser, audit);
+  registerServiceDesks(router, db, requireUser, findUser, audit);
   registerBillingRoutes(router, db, requireUser, findUser, audit);
   registerWorkOrderRoutes(router, db, requireUser, findUser, audit);
   return router;
