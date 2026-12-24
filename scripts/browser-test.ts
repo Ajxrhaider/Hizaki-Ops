@@ -213,11 +213,13 @@ try {
       let release!:()=>void; const gate=new Promise<void>(resolve=>{release=resolve;});
       let entered!:()=>void; const intercepted=new Promise<void>(resolve=>{entered=resolve;});
       const pattern=`**/api/workspace/work-orders/${firstOrder.id}/tasks`;
-      await page.route(pattern,async route=>{entered();await gate;await route.continue();});
+      let handled!:()=>void; const completed=new Promise<void>(resolve=>{handled=resolve;});
+      await page.route(pattern,async route=>{entered();await gate;await route.continue();handled();});
       await page.locator('article').filter({hasText:'Synthetic diagnosis'}).getByRole('button',{name:'Open work order'}).click();
       try { await Promise.race([intercepted,new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error('Task request was not intercepted')),10000))]); } catch(error) { release(); throw error; }
       await page.locator('article').filter({hasText:'Second synthetic order'}).getByRole('button',{name:'Open work order'}).click();
       await page.getByLabel('Second order task').waitFor();release();
+      await completed;
       await page.unroute(pattern);
       await page.waitForTimeout(200);
       assert.equal(await page.getByLabel('Check device').count(),0);
