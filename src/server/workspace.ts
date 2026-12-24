@@ -29,9 +29,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 12) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 13) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -103,11 +103,41 @@ export function workspaceRouter(db: Database.Database, secret: string) {
   router.use((req,res,next)=>{if(['GET','HEAD','OPTIONS'].includes(req.method))return next();const u=findUser(req);if(u?.role==='viewer')return res.status(403).json({error:'Your role is read-only.'});return next();});
   const requireOwner=(req:Request,res:Response,next:NextFunction)=>{const u=findUser(req);if(!u)return res.status(401).json({error:'Sign in to continue.'});if(u.role!=='owner')return res.status(403).json({error:'Owner access required.'});return next();};
   const requestInput = z.object({ requesterName:z.string().trim().min(1).max(120), requesterEmail:z.email().max(254), subject:z.string().trim().min(1).max(160) }).strict();
-  router.get('/requests',requireUser,(req,res)=>res.json(db.prepare('SELECT id,requester_name,requester_email,subject,status,created_at FROM service_requests WHERE org_id=? ORDER BY rowid DESC').all(findUser(req)!.org_id)));
+  router.get('/requests',requireUser,(req,res)=>res.json(db.prepare('SELECT r.id,r.requester_name,r.requester_email,r.subject,w.stage AS status,w.assignee_id,w.customer_id,w.engagement_id,w.revision,r.created_at FROM service_requests r JOIN request_workflow w ON w.org_id=r.org_id AND w.request_id=r.id WHERE r.org_id=? ORDER BY r.rowid DESC').all(findUser(req)!.org_id)));
   router.post('/requests',requireUser,(req,res)=>{
     const u=findUser(req)!, v=requestInput.safeParse(req.body); if(!v.success)return res.status(400).json({error:'Enter a requester name, valid email and subject.'});
-    const record=id(); db.transaction(()=>{db.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run(record,u.org_id,v.data.requesterName,text(v.data.requesterEmail),v.data.subject);audit(u,'request.created',record);})();
+    const record=id(); db.transaction(()=>{db.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run(record,u.org_id,v.data.requesterName,text(v.data.requesterEmail),v.data.subject);db.prepare('INSERT INTO request_workflow(org_id,request_id) VALUES(?,?)').run(u.org_id,record);audit(u,'request.created',record);})();
     return res.status(201).json({id:record});
+  });
+  router.get('/request-options',requireUser,(req,res)=>{const u=findUser(req)!;return res.json({customers:db.prepare('SELECT id,name FROM customers WHERE org_id=? ORDER BY name').all(u.org_id),assignees:db.prepare('SELECT id,email FROM users WHERE org_id=? AND is_active=1 ORDER BY email').all(u.org_id)});});
+  const requestUpdate=z.object({subject:z.string().trim().min(1).max(160),stage:z.enum(['new','reviewing','planned','closed']),assigneeId:z.uuid().nullable(),customerId:z.uuid().nullable(),expectedRevision:z.number().int().min(0).max(2147483646)}).strict();
+  router.post('/requests/:id/update',requireOwner,(req,res)=>{
+    const u=findUser(req)!,v=requestUpdate.safeParse(req.body);if(!v.success)return res.status(400).json({error:'Check request details and revision.'});const d=v.data;
+    const result=db.transaction(()=>{
+      const current=db.prepare('SELECT customer_id,engagement_id,revision FROM request_workflow WHERE org_id=? AND request_id=?').get(u.org_id,req.params.id) as {customer_id:string|null;engagement_id:string|null;revision:number}|undefined;
+      if(!current)return 'missing';if(current.revision!==d.expectedRevision)return 'conflict';
+      if(d.customerId&&!db.prepare('SELECT 1 FROM customers WHERE org_id=? AND id=?').get(u.org_id,d.customerId))return 'missing';
+      if(d.assigneeId&&!db.prepare('SELECT 1 FROM users WHERE org_id=? AND id=? AND is_active=1').get(u.org_id,d.assigneeId))return 'missing';
+      if(current.engagement_id&&current.customer_id!==d.customerId)return 'linked';
+      db.prepare('UPDATE service_requests SET subject=? WHERE org_id=? AND id=?').run(d.subject,u.org_id,req.params.id);
+      db.prepare('UPDATE request_workflow SET stage=?,assignee_id=?,customer_id=?,revision=revision+1 WHERE org_id=? AND request_id=?').run(d.stage,d.assigneeId,d.customerId,u.org_id,req.params.id);
+      audit(u,'request.updated',String(req.params.id));return 'saved';
+    }).immediate();
+    if(result==='missing')return res.status(404).json({error:'Request, customer or active assignee not found.'});
+    if(result==='conflict')return res.status(409).json({error:'Request changed. Refresh before updating.'});
+    if(result==='linked')return res.status(409).json({error:'Customer cannot change after engagement creation.'});return res.status(204).end();
+  });
+  router.post('/requests/:id/engagement',requireOwner,(req,res)=>{
+    const u=findUser(req)!,v=z.object({title:z.string().trim().min(1).max(160),expectedRevision:z.number().int().min(0).max(2147483646)}).strict().safeParse(req.body);
+    if(!v.success)return res.status(400).json({error:'Provide an engagement title and revision.'});
+    const result=db.transaction(()=>{
+      const current=db.prepare('SELECT customer_id,engagement_id,revision FROM request_workflow WHERE org_id=? AND request_id=?').get(u.org_id,req.params.id) as {customer_id:string|null;engagement_id:string|null;revision:number}|undefined;
+      if(!current)return 'missing';if(current.revision!==v.data.expectedRevision)return 'conflict';if(!current.customer_id||current.engagement_id)return 'invalid';
+      const engagement=id();db.prepare("INSERT INTO engagements(id,org_id,customer_id,title,status) VALUES(?,?,?,?,'active')").run(engagement,u.org_id,current.customer_id,v.data.title);
+      db.prepare('UPDATE request_workflow SET engagement_id=?,stage=?,revision=revision+1 WHERE org_id=? AND request_id=?').run(engagement,'planned',u.org_id,req.params.id);
+      audit(u,'engagements.created',engagement);audit(u,'request.engagement_created',String(req.params.id));return engagement;
+    }).immediate();
+    if(result==='missing')return res.status(404).json({error:'Request not found.'});if(result==='conflict')return res.status(409).json({error:'Request changed. Refresh before continuing.'});if(result==='invalid')return res.status(409).json({error:'Link a customer and ensure an engagement is not already present.'});return res.status(201).json({id:result});
   });
   registerMockMail(router, db, requireOwner, findUser, audit);
   router.get('/team',requireOwner,(req,res)=>{const u=findUser(req)!;return res.json({users:db.prepare('SELECT id,email,access_role AS role,is_active FROM users WHERE org_id=? ORDER BY email').all(u.org_id),invites:db.prepare('SELECT id,email,expires_at,used_at FROM team_invites WHERE org_id=? ORDER BY rowid DESC').all(u.org_id)});});

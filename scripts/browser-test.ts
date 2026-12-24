@@ -96,6 +96,15 @@ try {
       page.once('dialog', dialog => dialog.accept());
       await page.getByRole('button', { name: 'Convert' }).click();
       await page.getByText(/lead@example.test.*converted/).waitFor();
+      await page.getByRole('link',{name:'Requests',exact:true}).click();
+      await page.getByRole('button',{name:'View request'}).click();
+      await page.getByLabel('Request status').selectOption('reviewing');
+      await page.getByLabel('Linked customer').selectOption({label:'Synthetic Lead'});
+      await page.getByRole('button',{name:'Save changes'}).click();
+      await page.getByRole('button',{name:'View request'}).click();
+      page.once('dialog',dialog=>dialog.accept());
+      await page.getByRole('button',{name:'Create engagement'}).click();
+      await page.getByText(/requester@example.test.*planned/).waitFor();
       await page.getByRole('link', { name: 'Engagements', exact: true }).click();
       await page.getByRole('heading', { name: 'Engagements', exact: true }).waitFor();
       await checkLayout();
