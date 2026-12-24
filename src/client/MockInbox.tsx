@@ -1,7 +1,7 @@
 /** Synthetic inbox only: message bodies are rendered as plain React text, never HTML. */
 import { useCallback, useEffect, useState } from 'react';
 import { WorkspacePage } from './WorkspacePage.js';
-type Message={id:string;sender:string;subject:string;receivedAt:string;bodyText:string;workOrderId:string|null};
+type Message={id:string;sender:string;subject:string;receivedAt:string;bodyText:string;workOrderId:string|null;revision:number};
 type Order={id:string;title:string;category:string};
 type Inbox={messages:Message[];workOrders:Order[]};
 type Read=<T>(path:string)=>Promise<T>;
@@ -13,7 +13,7 @@ export function MockInbox({read,write}:{read:Read;write:Write}){
  const message=data?.messages.find(m=>m.id===selected);
  // A refresh invalidates the prior selection so stale link choices cannot be submitted.
  async function refresh(){setError('');setBusy(true);setSelected('');setOrder('');setData(null);try{await load();}catch(e){setError(e instanceof Error?e.message:'Unable to load simulated inbox.');}finally{setBusy(false);}}
- async function link(){if(!message||busy)return;setError('');setBusy(true);try{await write(`/mock-mail/${message.id}/link`,{workOrderId:order||null,expectedWorkOrderId:message.workOrderId});await load();}catch(e){setData(null);setError(e instanceof Error?`${e.message} Refresh to check the link.`:'Update not confirmed. Refresh to check the link.');}finally{setBusy(false);}}
+ async function link(){if(!message||busy)return;setError('');setBusy(true);try{await write(`/mock-mail/${message.id}/link`,{workOrderId:order||null,expectedRevision:message.revision});await load();}catch(e){setData(null);setError(e instanceof Error?`${e.message} Refresh to check the link.`:'Update not confirmed. Refresh to check the link.');}finally{setBusy(false);}}
  return <WorkspacePage eyebrow="COMMUNICATIONS" title="Simulated inbox" description="Explore synthetic messages and connect them to existing work orders." steps={[{title:'Review an example',description:'Messages are fictional and displayed as plain text.'},{title:'Link deliberately',description:'Associate an example with an existing work order when appropriate.'}]}>
  <p className="notice">Simulation only · owner access. No mailbox is connected, no email is sent or received, and no credentials are requested. Message linking changes local test data; use synthetic data only.</p>
  {error&&<p role="alert" className="error">{error}</p>}
