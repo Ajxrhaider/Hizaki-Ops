@@ -61,6 +61,9 @@ try {
           await page.getByText('viewer-browser@example.test',{exact:true}).waitFor();
           await page.getByRole('button',{name:'Grant read'}).first().click();
           await page.getByText('General: Allowed').waitFor();
+          await page.getByRole('button',{name:'Grant simulated send-as'}).first().click();
+          await page.getByText('Simulated send-as: Allowed').waitFor();
+          await page.getByRole('button',{name:'Revoke simulated send-as'}).click();
           await viewer.getByRole('link',{name:'Synthetic mail access'}).click();
           await viewer.getByRole('button',{name:'General inbox'}).click();
           await viewer.getByText('Example: laptop diagnostics').waitFor();
@@ -186,11 +189,15 @@ try {
       await page.getByLabel('Work order').selectOption({label:'Synthetic diagnosis · technical'});
       await page.getByRole('button',{name:'Save link'}).click();
       await page.getByText(/Alex Example.*Linked/).waitFor();
+      await page.getByLabel('Service request').selectOption({label:'Synthetic intake'});
+      await page.getByRole('button',{name:'Save request link'}).click();
+      await page.getByRole('button',{name:'Save request link'}).waitFor({state:'visible'});
       await page.getByRole('button',{name:'Refresh',exact:true}).click();
       await page.getByRole('button',{name:'Open Example: laptop diagnostics'}).waitFor();
       assert.equal(await page.getByRole('button',{name:'Save link'}).count(),0);
       await page.getByRole('button',{name:'Open Example: laptop diagnostics'}).click();
       assert.equal(await page.getByLabel('Work order').inputValue() !== '',true);
+      assert.equal(await page.getByLabel('Service request').inputValue() !== '',true);
       await checkLayout();
       await page.getByRole('link', {name:'Workstreams',exact:true}).click();
       await page.getByRole('link', {name:/Technical services/}).click();

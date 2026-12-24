@@ -44,10 +44,21 @@ it('isolates requests and enforces independently revocable synthetic mailbox gra
   expect((await a.get('/api/workspace/requests')).body[0]).toMatchObject({status:'planned',revision:2,customer_id:customerId});
   const grant={userId:viewer.id,mailboxId:'inbox',allow:true};
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(403);
+  // Simulated send-as is separately recorded; it grants neither reading nor sending.
+  expect((await a.post('/api/workspace/mock-mail/send-as-grants').set('x-csrf-token',csrf).send({...grant,userId:otherUser})).status).toBe(404);
+  expect((await v.post('/api/workspace/mock-mail/send-as-grants').set('x-csrf-token',vc).send(grant)).status).toBe(403);
+  expect((await a.post('/api/workspace/mock-mail/send-as-grants').set('x-csrf-token',csrf).send(grant)).status).toBe(204);
+  expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(403);
+  expect((await v.post('/api/workspace/mock-mail/send').set('x-csrf-token',vc).send({})).status).toBe(403);
+  expect((await a.post('/api/workspace/mock-mail/send').set('x-csrf-token',csrf).send({})).status).toBe(404);
   expect((await a.post('/api/workspace/mock-mail/grants').send(grant)).status).toBe(403);
   expect((await v.post('/api/workspace/mock-mail/grants').set('x-csrf-token',vc).send(grant)).status).toBe(403);
   expect((await a.post('/api/workspace/mock-mail/grants').set('x-csrf-token',csrf).send({...grant,userId:otherUser})).status).toBe(404);
   expect((await a.post('/api/workspace/mock-mail/grants').set('x-csrf-token',csrf).send(grant)).status).toBe(204);
+  expect((await a.get('/api/workspace/mock-mail/send-as-grants')).body).toEqual([{user_id:viewer.id,mailbox_id:'inbox'}]);
+  expect((await a.post('/api/workspace/mock-mail/send-as-grants').set('x-csrf-token',csrf).send({...grant,allow:false})).status).toBe(204);
+  expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(200);
+  expect((await a.post('/api/workspace/mock-mail/send-as-grants').set('x-csrf-token',csrf).send(grant)).status).toBe(204);
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(200);
   expect((await v.get('/api/workspace/mock-mail/boxes/studio')).status).toBe(403);
   expect((await v.get('/api/workspace/mock-mail')).status).toBe(403);
@@ -60,9 +71,12 @@ it('isolates requests and enforces independently revocable synthetic mailbox gra
   expect((await a.post(`/api/workspace/team/members/${viewer.id}/deactivate`).set('x-csrf-token',csrf)).status).toBe(204);
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(401);
   expect(db.prepare('SELECT count(*) AS n FROM mock_mail_read_grants WHERE user_id=?').get(viewer.id)).toEqual({n:0});
+  expect(db.prepare('SELECT count(*) AS n FROM mock_mail_send_as_grants WHERE user_id=?').get(viewer.id)).toEqual({n:0});
+  expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='mock_mail.send_as_revoked'").get()).toEqual({n:2});
   db.prepare('UPDATE users SET is_active=1 WHERE id=?').run(viewer.id); // synthetic simulation of a future activation workflow
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(403);
   expect((await v.get('/api/workspace/mock-mail/boxes/studio')).status).toBe(403);
+  expect((await a.get('/api/workspace/mock-mail/send-as-grants')).body).toEqual([]);
   expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='mock_mail.read_revoked'").get()).toEqual({n:3});
  }finally{db.close();}
 });

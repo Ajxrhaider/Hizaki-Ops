@@ -12,6 +12,7 @@ import { registerWorkOrderRoutes } from './work-orders.js';
 import { registerCustomerActivity } from './customer-activity.js';
 import { registerServiceDesks } from './service-desks.js';
 import { registerMockMail } from './mail/routes.js';
+import type { MailReader } from './mail/provider.js';
 
 declare module 'express-session' { interface SessionData { userId?: string; csrf?: string } }
 export type User = { id: string; org_id: string; email: string; role: 'owner' | 'viewer'; org_name: string };
@@ -29,9 +30,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 13) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 15) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -48,7 +49,7 @@ export function openWorkspace(filename: string): Database.Database {
   return db;
 }
 
-export function workspaceRouter(db: Database.Database, secret: string) {
+export function workspaceRouter(db: Database.Database, secret: string, mail: MailReader | null) {
   const router = Router();
   // MemoryStore deliberately limits this prototype to one local process; restarts sign users out.
   router.use(session({ secret, resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 8 * 60 * 60 * 1000 } }));
@@ -139,13 +140,13 @@ export function workspaceRouter(db: Database.Database, secret: string) {
     }).immediate();
     if(result==='missing')return res.status(404).json({error:'Request not found.'});if(result==='conflict')return res.status(409).json({error:'Request changed. Refresh before continuing.'});if(result==='invalid')return res.status(409).json({error:'Link a customer and ensure an engagement is not already present.'});return res.status(201).json({id:result});
   });
-  registerMockMail(router, db, requireOwner, findUser, audit);
+  if(mail) registerMockMail(router, db, requireOwner, findUser, audit, mail);
   router.get('/team',requireOwner,(req,res)=>{const u=findUser(req)!;return res.json({users:db.prepare('SELECT id,email,access_role AS role,is_active FROM users WHERE org_id=? ORDER BY email').all(u.org_id),invites:db.prepare('SELECT id,email,expires_at,used_at FROM team_invites WHERE org_id=? ORDER BY rowid DESC').all(u.org_id)});});
   // Deactivation is checked on every request, invalidating existing viewer sessions.
-  router.post('/team/members/:id/deactivate',requireOwner,(req,res)=>{const u=findUser(req)!;const changed=db.transaction(()=>{const r=db.prepare("UPDATE users SET is_active=0 WHERE org_id=? AND id=? AND access_role='viewer' AND is_active=1").run(u.org_id,req.params.id);if(r.changes){const grants=db.prepare('SELECT mailbox_id FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').all(u.org_id,req.params.id) as {mailbox_id:string}[]; db.prepare('DELETE FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').run(u.org_id,req.params.id); for(const grant of grants)audit(u,'mock_mail.read_revoked',`${grant.mailbox_id}:${String(req.params.id)}`); audit(u,'team.member_deactivated',String(req.params.id));}return r.changes;})();return changed?res.status(204).end():res.status(404).json({error:'Active viewer not found.'});});
+  router.post('/team/members/:id/deactivate',requireOwner,(req,res)=>{const u=findUser(req)!;const changed=db.transaction(()=>{const r=db.prepare("UPDATE users SET is_active=0 WHERE org_id=? AND id=? AND access_role='viewer' AND is_active=1").run(u.org_id,req.params.id);if(r.changes){const grants=db.prepare('SELECT mailbox_id FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').all(u.org_id,req.params.id) as {mailbox_id:string}[]; db.prepare('DELETE FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').run(u.org_id,req.params.id); for(const grant of grants)audit(u,'mock_mail.read_revoked',`${grant.mailbox_id}:${String(req.params.id)}`); const sendGrants=db.prepare('SELECT mailbox_id FROM mock_mail_send_as_grants WHERE org_id=? AND user_id=?').all(u.org_id,req.params.id) as {mailbox_id:string}[]; db.prepare('DELETE FROM mock_mail_send_as_grants WHERE org_id=? AND user_id=?').run(u.org_id,req.params.id); for(const grant of sendGrants)audit(u,'mock_mail.send_as_revoked',`${grant.mailbox_id}:${String(req.params.id)}`); audit(u,'team.member_deactivated',String(req.params.id));}return r.changes;})();return changed?res.status(204).end():res.status(404).json({error:'Active viewer not found.'});});
   router.post('/team/invites',requireOwner,(req,res)=>{const u=findUser(req)!;const v=z.object({email:z.email().max(254)}).strict().safeParse(req.body);if(!v.success)return res.status(400).json({error:'Enter a valid email.'});const email=text(v.data.email);if(db.prepare('SELECT id FROM users WHERE email=?').get(email))return res.status(409).json({error:'Account already exists.'});const token=randomBytes(32).toString('hex'), invite=id(), expires=Date.now()+24*60*60*1000;db.transaction(()=>{db.prepare('INSERT INTO team_invites(id,org_id,email,token_hash,expires_at) VALUES(?,?,?,?,?)').run(invite,u.org_id,email,createHash('sha256').update(token).digest('hex'),expires);audit(u,'team.invitation_created',invite);})();return res.status(201).json({token,expiresAt:expires});});
   router.post('/team/invites/:id/revoke',requireOwner,(req,res)=>{const u=findUser(req)!;const changed=db.transaction(()=>{const r=db.prepare('UPDATE team_invites SET used_at=? WHERE org_id=? AND id=? AND used_at IS NULL').run(Date.now(),u.org_id,req.params.id);if(r.changes)audit(u,'team.invitation_revoked',String(req.params.id));return r.changes;})();return changed?res.status(204).end():res.status(404).json({error:'Invitation not found or no longer active.'});});
-  router.get('/me', requireUser, (req, res) => { const u = findUser(req)!; res.json({ email: u.email, role: u.role, organization: u.org_name }); });
+  router.get('/me', requireUser, (req, res) => { const u = findUser(req)!; res.json({ email: u.email, role: u.role, organization: u.org_name, mockMailEnabled: mail !== null }); });
   router.get('/overview', requireUser, (req, res) => { const u = findUser(req)!; const count = (table: 'leads' | 'customers' | 'engagements' | 'tickets') => (db.prepare(`SELECT count(*) AS count FROM ${table} WHERE org_id = ?`).get(u.org_id) as { count: number }).count; res.json({ leads: count('leads'), customers: count('customers'), engagements: count('engagements'), tickets: count('tickets'), followups: (db.prepare("SELECT count(*) AS count FROM customer_followups WHERE org_id=? AND status='open'").get(u.org_id) as {count:number}).count, activity: db.prepare('SELECT action,created_at FROM audit_events WHERE org_id = ? ORDER BY rowid DESC LIMIT 10').all(u.org_id) }); });
   router.get('/leads', requireUser, (req, res) => res.json(db.prepare('SELECT id,name,email,status,created_at FROM leads WHERE org_id = ? ORDER BY rowid DESC').all(findUser(req)!.org_id)));
   router.post('/leads', requireUser, (req, res) => { const u = findUser(req)!; const v = person.safeParse(req.body); if (!v.success) return res.status(400).json({ error: 'Enter a name and valid email.' }); const record = id(); db.transaction(() => { db.prepare("INSERT INTO leads(id,org_id,name,email,status) VALUES(?,?,?,?, 'new')").run(record,u.org_id,v.data.name,text(v.data.email)); audit(u,'lead.created',record); })(); return res.status(201).json({ id: record }); });

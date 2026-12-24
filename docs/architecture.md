@@ -12,7 +12,7 @@ A TypeScript React application and a Node.js HTTP API will share validation cont
 
 Authentication should use a maintained session/authentication library, with random secrets configured by the operator, secure HTTP-only cookies, CSRF protection for state-changing requests, session expiry and revocation, login throttling and no default production credentials. Roles need distinct read and write permissions, checked on every endpoint. Protect sensitive data in logs and error responses. Test against two independently created organizations and users with different roles.
 
-The central flow connects lead conversion, customer account, engagement, invoice, payment and support ticket. Monetary values use integer minor units (or exact database decimals where appropriate), an explicit currency and defined rounding; invoice totals and outstanding balances are computed on the server. Payment recording must be transactional, reject invalid or excessive payments, and handle duplicate requests safely. This does not assert accounting or tax compliance.
+The intended central flow starts with a client request and can deliberately connect to a customer, engagement, work order, invoice, payment and support ticket. Existing lead records remain accessible without forced conversion. Optional mail must not be a dependency of core workflows. Monetary values use integer minor units (or exact database decimals where appropriate), an explicit currency and defined rounding; invoice totals and outstanding balances are computed on the server. Payment recording must be transactional, reject invalid or excessive payments, and handle duplicate requests safely. This does not assert accounting or tax compliance.
 
 External services belong behind adapters, with local mock implementations and honest connection status. No automatic offline reconciliation of payments, permissions or other high-risk writes. For any future sync, document stale data, retry limits, idempotency and manual conflict resolution. Contract documents require tenant-scoped access, size/type limits, private storage and a retention/deletion policy. AI analysis, if later implemented, must be optional, provider-configurable, evidence-linked, clearly uncertain and reviewed by a human; it is not legal advice.
 
@@ -23,7 +23,7 @@ Hizaki Labs' `styles/global.css`, `styles/editorial.css`, and `tailwind.config.j
 ## Phases and gates
 
 1. Foundation: reproducible toolchain, migrations, organization creation, authentication, server-side RBAC, tenant boundaries, audit and automated security tests.
-2. Vertical slice: lead → customer → engagement → invoice → payment → support ticket, with real persisted UI actions and desktop/mobile browser coverage.
+2. Vertical slice: request → explicit customer link → engagement → invoice → payment → support ticket, with real persisted UI actions and desktop/mobile browser coverage.
 3. Complete the first release: contacts, notes, follow-ups, pipeline, tasks, assignment, support resolution, dashboard, filters and operational states; expand authorization and failure tests.
 4. Contract workspace, provider adapters, operational documentation, backups/restore exercises and deployment hardening. AI and external services are optional and explicitly unconfigured until enabled.
 5. Consider inventory, HR, procurement and accounting only after their workflows, permissions and tests are designed; no placeholder modules.

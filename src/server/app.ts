@@ -5,6 +5,8 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type Database from 'better-sqlite3';
 import { workspaceRouter } from './workspace.js';
+import { mockMail } from './mail/mock.js';
+import type { MailReader } from './mail/provider.js';
 import { calculateInvoice, currency, parseMinor } from '../domain/money.js';
 
 const amount = z.string().max(13);
@@ -14,7 +16,7 @@ const requestSchema = z.object({
   taxBasisPoints: z.string().regex(/^(0|[1-9]\d{0,4})$/),
 }).strict();
 
-export function createApp(workspace?: { db: Database.Database; secret: string }, options?: { apiRateLimit?: number }) {
+export function createApp(workspace?: { db: Database.Database; secret: string }, options?: { apiRateLimit?: number; mockMail?: MailReader | null }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -22,7 +24,7 @@ export function createApp(workspace?: { db: Database.Database; secret: string },
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api', rateLimit({ windowMs: 60_000, limit: options?.apiRateLimit ?? 120, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests. Please wait and retry.' } }));
   app.use(express.json({ limit: '16kb' }));
-  if (workspace) app.use('/api/workspace', workspaceRouter(workspace.db, workspace.secret));
+  if (workspace) app.use('/api/workspace', workspaceRouter(workspace.db, workspace.secret, options?.mockMail === undefined ? mockMail : options.mockMail));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'stateless-estimator' }));
   app.post('/api/estimate', (req, res) => {
     const parsed = requestSchema.safeParse(req.body);

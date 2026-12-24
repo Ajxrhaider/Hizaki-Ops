@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { openWorkspace } from '../src/server/workspace.js';
-it('migrates v1 to v13 while preserving existing workspaces', () => {
+it('migrates v1 to v15 while preserving existing workspaces', () => {
  const dir = mkdtempSync(join(tmpdir(),'hizaki-migrate-')); const path = join(dir,'test.sqlite');
  try {
   const original = new Database(path); original.exec(readFileSync(new URL('../migrations/001_workspace.sql', import.meta.url),'utf8')); original.pragma('user_version=1'); original.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Existing workspace'); original.prepare("INSERT INTO users VALUES(?,?,?,?,?)").run('user','org','owner@example.test','synthetic-hash','owner'); original.prepare("INSERT INTO leads(id,org_id,name,email,status) VALUES('lead','org','Preserved','preserved@example.test','new')").run(); original.close();
-  const upgraded = openWorkspace(path); expect(upgraded.pragma('user_version',{simple:true})).toBe(13); expect(upgraded.prepare("SELECT name FROM leads WHERE id='lead'").get()).toEqual({name:'Preserved'}); expect(upgraded.prepare('SELECT name FROM organizations WHERE id=?').get('org')).toEqual({name:'Existing workspace'}); expect(upgraded.prepare('SELECT access_role FROM users WHERE id=?').get('user')).toEqual({access_role:'owner'}); expect(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='payments'").get()).toEqual({name:'payments'}); upgraded.close();
+  const upgraded = openWorkspace(path); expect(upgraded.pragma('user_version',{simple:true})).toBe(15); expect(upgraded.prepare("SELECT name FROM leads WHERE id='lead'").get()).toEqual({name:'Preserved'}); expect(upgraded.prepare('SELECT name FROM organizations WHERE id=?').get('org')).toEqual({name:'Existing workspace'}); expect(upgraded.prepare('SELECT access_role FROM users WHERE id=?').get('user')).toEqual({access_role:'owner'}); expect(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='payments'").get()).toEqual({name:'payments'}); upgraded.close();
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
 
@@ -25,7 +25,7 @@ for (const existingColumn of [false,true]) it(`repairs version 4 when is_active 
   original.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Existing workspace');
   original.prepare("INSERT INTO users(id,org_id,email,password_hash,role) VALUES(?,?,?,?,?)").run('user','org','owner@example.test','synthetic-hash','owner');
   original.pragma('user_version=4');original.close();
-  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(13);
+  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(15);
   expect(upgraded.prepare('SELECT email,access_role,is_active FROM users WHERE id=?').get('user')).toEqual({email:'owner@example.test',access_role:'owner',is_active:1});
   upgraded.close();
  } finally {rmSync(dir,{recursive:true,force:true});}
@@ -45,7 +45,7 @@ it('backs up and restores a synthetic v8 copy around the mock mail migration', a
   original.prepare("INSERT INTO customers(id,org_id,name,email) VALUES(?,?,?,?)").run('customer','org','Synthetic customer','customer@example.test');
   await original.backup(backupPath);await original.backup(copyPath);original.close();
   const upgraded=openWorkspace(copyPath);
-  expect(upgraded.pragma('user_version',{simple:true})).toBe(13);
+  expect(upgraded.pragma('user_version',{simple:true})).toBe(15);
   expect(upgraded.prepare('SELECT name FROM leads WHERE id=?').get('lead')).toEqual({name:'Synthetic lead'});
   expect(upgraded.prepare('SELECT name FROM customers WHERE id=?').get('customer')).toEqual({name:'Synthetic customer'});
   expect(upgraded.pragma('foreign_key_check')).toEqual([]);
@@ -74,7 +74,7 @@ it('upgrades an isolated v9 database without losing existing mock links',async()
   old.prepare('INSERT INTO mock_mail_links VALUES(?,?,?)').run('org','mock-repair','order');
   await old.backup(backup);old.close();
   const upgraded=openWorkspace(source);
-  expect(upgraded.pragma('user_version',{simple:true})).toBe(13);
+  expect(upgraded.pragma('user_version',{simple:true})).toBe(15);
   expect(upgraded.prepare('SELECT work_order_id FROM mock_mail_links WHERE org_id=? AND message_id=?').get('org','mock-repair')).toEqual({work_order_id:'order'});
   expect(upgraded.prepare('SELECT revision FROM mock_mail_link_revisions WHERE org_id=? AND message_id=?').get('org','mock-repair')).toEqual({revision:1});
   expect(upgraded.pragma('foreign_key_check')).toEqual([]);upgraded.close();
@@ -96,7 +96,7 @@ it('backs up and upgrades a synthetic v10 database preserving existing records a
   old.prepare('INSERT INTO mock_mail_links VALUES(?,?,?)').run('org','mock-repair','order');
   old.prepare('INSERT INTO mock_mail_link_revisions VALUES(?,?,?)').run('org','mock-repair',2);
   await old.backup(backupPath);old.close();
-  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(13);
+  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(15);
   expect(upgraded.prepare('SELECT name FROM leads WHERE id=?').get('lead')).toEqual({name:'Lead'});
   expect(upgraded.prepare('SELECT name FROM customers WHERE id=?').get('customer')).toEqual({name:'Customer'});
   expect(upgraded.prepare('SELECT work_order_id FROM mock_mail_links WHERE message_id=?').get('mock-repair')).toEqual({work_order_id:'order'});
@@ -115,11 +115,25 @@ it('upgrades a synthetic v11 request and removes only inactive mailbox grants',a
   old.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run('request','org','Example','person@example.test','Preserved request');
   old.prepare('INSERT INTO mock_mail_read_grants VALUES(?,?,?)').run('org','active','studio');old.prepare('INSERT INTO mock_mail_read_grants VALUES(?,?,?)').run('org','inactive','inbox');
   await old.backup(backup);old.close();
-  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(13);
+  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(15);
   expect(upgraded.prepare('SELECT subject FROM service_requests').get()).toEqual({subject:'Preserved request'});
   expect(upgraded.prepare('SELECT stage,revision FROM request_workflow').get()).toEqual({stage:'new',revision:0});
   expect(upgraded.prepare('SELECT user_id,mailbox_id FROM mock_mail_read_grants').all()).toEqual([{user_id:'active',mailbox_id:'studio'}]);
   expect(upgraded.pragma('foreign_key_check')).toEqual([]);expect(upgraded.pragma('integrity_check',{simple:true})).toBe('ok');upgraded.close();
   const source=new Database(backup,{readonly:true});expect(source.pragma('user_version',{simple:true})).toBe(11);expect(source.prepare('SELECT COUNT(*) AS n FROM mock_mail_read_grants').get()).toEqual({n:2});source.close();
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+it('upgrades a synthetic v13 backup without changing requests, customers or mail links',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'hizaki-v13-')),path=join(dir,'source.sqlite'),backup=join(dir,'backup.sqlite');
+ try{
+  const old=new Database(path);old.pragma('foreign_keys=ON');
+  for(const file of ['001_workspace.sql','002_billing.sql','003_work_orders.sql','004_team.sql','005_repair_team_active.sql','006_customer_followups.sql','007_service_desks.sql','008_followup_queue.sql','009_mock_mail_links.sql','010_mock_mail_revisions.sql','011_requests_and_mock_mail_access.sql','012_revoke_inactive_mock_grants.sql','013_request_workflow.sql'])old.exec(readFileSync(new URL(`../migrations/${file}`,import.meta.url),'utf8'));
+  old.pragma('user_version=13');old.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Synthetic');
+  old.prepare('INSERT INTO customers(id,org_id,name,email) VALUES(?,?,?,?)').run('customer','org','Customer','customer@example.test');
+  old.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run('request','org','Example','example@example.test','Subject');
+  old.prepare('INSERT INTO request_workflow(org_id,request_id,customer_id) VALUES(?,?,?)').run('org','request','customer');await old.backup(backup);old.close();
+  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(15);expect(upgraded.prepare('SELECT customer_id FROM request_workflow').get()).toEqual({customer_id:'customer'});expect(upgraded.prepare('SELECT name FROM customers').get()).toEqual({name:'Customer'});expect(upgraded.pragma('foreign_key_check')).toEqual([]);expect(upgraded.pragma('integrity_check',{simple:true})).toBe('ok');upgraded.close();
+  const snapshot=new Database(backup,{readonly:true});expect(snapshot.pragma('user_version',{simple:true})).toBe(13);expect(snapshot.prepare('SELECT subject FROM service_requests').get()).toEqual({subject:'Subject'});snapshot.close();
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
