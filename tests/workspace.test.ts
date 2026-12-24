@@ -159,6 +159,15 @@ describe('workspace', () => {
   const overview=await a.agent.get('/api/workspace/overview'); expect(overview.body).toMatchObject({leads:1,customers:1,engagements:1,tickets:1}); expect(overview.body.activity.length).toBeGreaterThanOrEqual(5);
   expect((await a.agent.post('/api/workspace/auth/logout').set('x-csrf-token',a.csrf)).status).toBe(204); expect((await a.agent.get('/api/workspace/me')).status).toBe(401);
  });
+ it('converts a legacy lead only once under competing requests',async()=>{
+  const a=await signup('owner-concurrent@example.test');
+  const lead=await a.agent.post('/api/workspace/leads').set('x-csrf-token',a.csrf).send({name:'Synthetic lead',email:'lead@example.test'});
+  const path=`/api/workspace/leads/${lead.body.id}/convert`;
+  const attempts=await Promise.all([a.agent.post(path).set('x-csrf-token',a.csrf),a.agent.post(path).set('x-csrf-token',a.csrf)]);
+  expect(attempts.map(r=>r.status).sort()).toEqual([201,404]);
+  expect((await a.agent.get('/api/workspace/customers')).body).toHaveLength(1);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='lead.converted'").get()).toEqual({n:1});
+ });
  it('reopens completed follow-ups with authorization and audit', async()=>{
   const a=await signup('owner-a@example.test'), b=await signup('owner-b@example.test');
   const outsider=request.agent(app), token=(await outsider.get('/api/workspace/csrf')).body.csrf;
