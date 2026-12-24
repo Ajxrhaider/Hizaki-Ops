@@ -11,6 +11,7 @@ import { registerBillingRoutes } from './billing.js';
 import { registerWorkOrderRoutes } from './work-orders.js';
 import { registerCustomerActivity } from './customer-activity.js';
 import { registerServiceDesks } from './service-desks.js';
+import { registerMockMail } from './mail/routes.js';
 
 declare module 'express-session' { interface SessionData { userId?: string; csrf?: string } }
 export type User = { id: string; org_id: string; email: string; role: 'owner' | 'viewer'; org_name: string };
@@ -28,9 +29,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 8) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 9) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -101,6 +102,7 @@ export function workspaceRouter(db: Database.Database, secret: string) {
   // This server-side guard covers all current and future workspace mutations.
   router.use((req,res,next)=>{if(['GET','HEAD','OPTIONS'].includes(req.method))return next();const u=findUser(req);if(u?.role==='viewer')return res.status(403).json({error:'Your role is read-only.'});return next();});
   const requireOwner=(req:Request,res:Response,next:NextFunction)=>{const u=findUser(req);if(!u)return res.status(401).json({error:'Sign in to continue.'});if(u.role!=='owner')return res.status(403).json({error:'Owner access required.'});return next();};
+  registerMockMail(router, db, requireOwner, findUser, audit);
   router.get('/team',requireOwner,(req,res)=>{const u=findUser(req)!;return res.json({users:db.prepare('SELECT id,email,access_role AS role,is_active FROM users WHERE org_id=? ORDER BY email').all(u.org_id),invites:db.prepare('SELECT id,email,expires_at,used_at FROM team_invites WHERE org_id=? ORDER BY rowid DESC').all(u.org_id)});});
   // Deactivation is checked on every request, invalidating existing viewer sessions.
   router.post('/team/members/:id/deactivate',requireOwner,(req,res)=>{const u=findUser(req)!;const changed=db.transaction(()=>{const r=db.prepare("UPDATE users SET is_active=0 WHERE org_id=? AND id=? AND access_role='viewer' AND is_active=1").run(u.org_id,req.params.id);if(r.changes)audit(u,'team.member_deactivated',String(req.params.id));return r.changes;})();return changed?res.status(204).end():res.status(404).json({error:'Active viewer not found.'});});

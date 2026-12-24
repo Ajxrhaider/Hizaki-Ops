@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { openWorkspace } from '../src/server/workspace.js';
-it('migrates v1 to v8 while preserving existing workspaces', () => {
+it('migrates v1 to v9 while preserving existing workspaces', () => {
  const dir = mkdtempSync(join(tmpdir(),'hizaki-migrate-')); const path = join(dir,'test.sqlite');
  try {
-  const original = new Database(path); original.exec(readFileSync(new URL('../migrations/001_workspace.sql', import.meta.url),'utf8')); original.pragma('user_version=1'); original.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Existing workspace'); original.prepare("INSERT INTO users VALUES(?,?,?,?,?)").run('user','org','owner@example.test','synthetic-hash','owner'); original.close();
-  const upgraded = openWorkspace(path); expect(upgraded.pragma('user_version',{simple:true})).toBe(8); expect(upgraded.prepare('SELECT name FROM organizations WHERE id=?').get('org')).toEqual({name:'Existing workspace'}); expect(upgraded.prepare('SELECT access_role FROM users WHERE id=?').get('user')).toEqual({access_role:'owner'}); expect(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='payments'").get()).toEqual({name:'payments'}); upgraded.close();
+  const original = new Database(path); original.exec(readFileSync(new URL('../migrations/001_workspace.sql', import.meta.url),'utf8')); original.pragma('user_version=1'); original.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Existing workspace'); original.prepare("INSERT INTO users VALUES(?,?,?,?,?)").run('user','org','owner@example.test','synthetic-hash','owner'); original.prepare("INSERT INTO leads(id,org_id,name,email,status) VALUES('lead','org','Preserved','preserved@example.test','new')").run(); original.close();
+  const upgraded = openWorkspace(path); expect(upgraded.pragma('user_version',{simple:true})).toBe(9); expect(upgraded.prepare("SELECT name FROM leads WHERE id='lead'").get()).toEqual({name:'Preserved'}); expect(upgraded.prepare('SELECT name FROM organizations WHERE id=?').get('org')).toEqual({name:'Existing workspace'}); expect(upgraded.prepare('SELECT access_role FROM users WHERE id=?').get('user')).toEqual({access_role:'owner'}); expect(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='payments'").get()).toEqual({name:'payments'}); upgraded.close();
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
 
@@ -25,8 +25,38 @@ for (const existingColumn of [false,true]) it(`repairs version 4 when is_active 
   original.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Existing workspace');
   original.prepare("INSERT INTO users(id,org_id,email,password_hash,role) VALUES(?,?,?,?,?)").run('user','org','owner@example.test','synthetic-hash','owner');
   original.pragma('user_version=4');original.close();
-  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(8);
+  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(9);
   expect(upgraded.prepare('SELECT email,access_role,is_active FROM users WHERE id=?').get('user')).toEqual({email:'owner@example.test',access_role:'owner',is_active:1});
   upgraded.close();
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+it('backs up and restores a synthetic v8 copy around the mock mail migration', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'hizaki-v8-recovery-'));
+ const originalPath=join(dir,'original.sqlite'), backupPath=join(dir,'backup.sqlite'), copyPath=join(dir,'migration-copy.sqlite'), restoredPath=join(dir,'restored.sqlite');
+ try {
+  // Use only isolated synthetic files. Never open the developer's workspace database.
+  const original=new Database(originalPath);original.pragma('foreign_keys=ON');
+  for(const migration of ['001_workspace.sql','002_billing.sql','003_work_orders.sql','004_team.sql','005_repair_team_active.sql','006_customer_followups.sql','007_service_desks.sql','008_followup_queue.sql']) original.exec(readFileSync(new URL(`../migrations/${migration}`,import.meta.url),'utf8'));
+  original.pragma('user_version=8');
+  original.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Synthetic workspace');
+  original.prepare("INSERT INTO users(id,org_id,email,password_hash,role) VALUES(?,?,?,?,?)").run('user','org','owner@example.test','synthetic-hash','owner');
+  original.prepare("INSERT INTO leads(id,org_id,name,email,status) VALUES(?,?,?,?,?)").run('lead','org','Synthetic lead','lead@example.test','new');
+  original.prepare("INSERT INTO customers(id,org_id,name,email) VALUES(?,?,?,?)").run('customer','org','Synthetic customer','customer@example.test');
+  await original.backup(backupPath);await original.backup(copyPath);original.close();
+  const upgraded=openWorkspace(copyPath);
+  expect(upgraded.pragma('user_version',{simple:true})).toBe(9);
+  expect(upgraded.prepare('SELECT name FROM leads WHERE id=?').get('lead')).toEqual({name:'Synthetic lead'});
+  expect(upgraded.prepare('SELECT name FROM customers WHERE id=?').get('customer')).toEqual({name:'Synthetic customer'});
+  expect(upgraded.pragma('foreign_key_check')).toEqual([]);
+  expect(upgraded.pragma('integrity_check',{simple:true})).toBe('ok');upgraded.close();
+  // Restore into a separate file, never over the source. This is not a production restore procedure.
+  const backup=new Database(backupPath,{readonly:true});await backup.backup(restoredPath);backup.close();
+  const restored=new Database(restoredPath,{readonly:true});
+  expect(restored.pragma('user_version',{simple:true})).toBe(8);
+  expect(restored.prepare('SELECT name FROM leads WHERE id=?').get('lead')).toEqual({name:'Synthetic lead'});
+  expect(restored.prepare('SELECT name FROM customers WHERE id=?').get('customer')).toEqual({name:'Synthetic customer'});
+  expect(restored.prepare("SELECT name FROM sqlite_master WHERE name='mock_mail_links'").get()).toBeUndefined();
+  expect(restored.pragma('integrity_check',{simple:true})).toBe('ok');restored.close();
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
