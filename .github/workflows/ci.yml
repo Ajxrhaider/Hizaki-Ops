@@ -25,4 +25,5 @@ jobs:
           fi
           cat browser-test.log
       - run: npm run build
+      - run: npm run check:build-output
       - run: npm audit --audit-level=high

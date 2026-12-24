@@ -18,7 +18,8 @@
     "test:browser": "tsx scripts/browser-test.ts",
     "predev": "node scripts/check-dependencies.mjs",
     "predev:server": "node scripts/check-dependencies.mjs",
-    "predev:client": "node scripts/check-dependencies.mjs"
+    "predev:client": "node scripts/check-dependencies.mjs",
+    "check:build-output": "node scripts/check-build-output.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
