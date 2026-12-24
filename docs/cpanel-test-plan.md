@@ -6,6 +6,10 @@ The intended test domain is `ops-test.hizakilabs.com`; `ops.hizakilabs.com` is r
 
 The current API automatically opens and migrates SQLite on startup (through version 18; each migration is atomic, but an upgrade across several versions is not one transaction), signs sessions with a process-random secret, uses an in-memory session store and non-Secure cookies, offers first-account bootstrap to the first caller, and has per-process rate limits. It is not suitable for an internet-accessible hosted test. The PostgreSQL schema is experimental and is not connected to the app. A successful build, native module check or Vercel preview does not resolve these blockers.
 
+## Local groundwork (not a hosted runtime)
+
+`openWorkspace` now offers a `requireCurrentSchema` option for a future entrypoint: it refuses a missing database and a schema that needs migration. This option is **not enabled by the current startup**, does not establish a backup, validate a filesystem path or lock out other writers, and is not an operator migration command. The local server continues to auto-migrate. Synthetic tests also rehearse SQLite-aware backup and restore to a separate file with a committed WAL write; this does not verify a provider backup or any real database. A hosted runtime must enforce the gate and pair it with an approved single-writer migration and verified backup procedure.
+
 ## Required cPanel capabilities to confirm before implementation
 
 - **Repository access:** Git Version Control can clone the private repository using a read-only deploy key for that repository; the cPanel account can fetch the explicitly approved branch and pin an exact commit. Confirm whether the existing SSH key is for GitHub access, access to the cPanel server, or both; these are separate trust relationships. No write access, GitHub password or token in chat is needed.

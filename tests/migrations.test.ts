@@ -1,6 +1,6 @@
 /** Upgrade a synthetic v1 database in place without resetting existing records. */
 import { it, expect, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -219,5 +219,47 @@ it('rolls back a failing synthetic migration and releases the database connectio
   expect(check.prepare('SELECT sentinel FROM invoices').get()).toEqual({sentinel:'preserved'});
   expect(check.pragma('integrity_check',{simple:true})).toBe('ok');
   check.close();
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+it('requires an existing current synthetic schema without applying migrations', () => {
+ const dir=mkdtempSync(join(tmpdir(),'hizaki-schema-gate-')), missing=join(dir,'missing.sqlite'), path=join(dir,'old.sqlite');
+ try {
+  expect(() => openWorkspace(missing,{requireCurrentSchema:true})).toThrow();
+  expect(existsSync(missing)).toBe(false);
+  const old=new Database(path);
+  old.exec(readFileSync(new URL('../migrations/001_workspace.sql',import.meta.url),'utf8'));
+  old.pragma('user_version=1');
+  old.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Synthetic workspace'); old.close();
+  expect(() => openWorkspace(path,{requireCurrentSchema:true})).toThrow('Database migration required; startup refused');
+  const unchanged=new Database(path,{readonly:true});
+  expect(unchanged.pragma('user_version',{simple:true})).toBe(1);
+  expect(unchanged.prepare('SELECT name FROM organizations').get()).toEqual({name:'Synthetic workspace'});
+  expect(unchanged.prepare("SELECT name FROM sqlite_master WHERE name='invoices'").get()).toBeUndefined(); unchanged.close();
+  // Explicit local migration of this throwaway file, then the gate accepts it.
+  const migrated=openWorkspace(path); migrated.close();
+  const current=openWorkspace(path,{requireCurrentSchema:true});
+  expect(current.pragma('user_version',{simple:true})).toBe(18); current.close();
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+it('rehearses a SQLite-aware backup and separate restore with synthetic WAL writes', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'hizaki-wal-recovery-'));
+ const source=join(dir,'source.sqlite'), backup=join(dir,'backup.sqlite'), restored=join(dir,'restored.sqlite');
+ try {
+  const db=openWorkspace(source);
+  expect(db.pragma('journal_mode = WAL',{simple:true})).toBe('wal');
+  db.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Before snapshot');
+  // Keep the source connection open so the committed write can remain in the WAL.
+  expect(existsSync(`${source}-wal`)).toBe(true);
+  await db.backup(backup);
+  db.prepare('UPDATE organizations SET name=? WHERE id=?').run('After snapshot','org');
+  const snapshot=new Database(backup,{readonly:true}); await snapshot.backup(restored); snapshot.close();
+  const recovery=new Database(restored,{readonly:true});
+  expect(recovery.prepare('SELECT name FROM organizations WHERE id=?').get('org')).toEqual({name:'Before snapshot'});
+  expect(recovery.pragma('integrity_check',{simple:true})).toBe('ok');
+  expect(recovery.pragma('foreign_key_check')).toEqual([]); recovery.close();
+  expect(db.prepare('SELECT name FROM organizations WHERE id=?').get('org')).toEqual({name:'After snapshot'});
+  db.close();
  } finally {rmSync(dir,{recursive:true,force:true});}
 });

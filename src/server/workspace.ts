@@ -26,14 +26,17 @@ const text = (value: string) => value.toLowerCase();
 const id = () => randomUUID();
 
 /** Open a dedicated SQLite database; never reset data during startup. */
-export function openWorkspace(filename: string): Database.Database {
-  const db = new Database(filename);
+export function openWorkspace(filename: string, options: { requireCurrentSchema?: boolean } = {}): Database.Database {
+  // Future hosted startup can refuse missing or pending schemas instead of migrating.
+  // The local prototype retains automatic migration until its entrypoint is redesigned.
+  const db = new Database(filename, { fileMustExist: options.requireCurrentSchema === true });
   try {
     db.pragma('foreign_keys = ON');
     const version = db.pragma('user_version', { simple: true });
-    if (typeof version !== 'number' || version < 0 || version > 18) throw new Error('Unsupported database version');
     // Each version is applied atomically; an existing database is never reset.
     const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql', '017_request_idempotency.sql', '018_session_revocation.sql'];
+    if (typeof version !== 'number' || version < 0 || version > migrations.length) throw new Error('Unsupported database version');
+    if (options.requireCurrentSchema && version !== migrations.length) throw new Error('Database migration required; startup refused');
     for (let i = version; i < migrations.length; i++) {
       const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
       db.transaction(() => {
