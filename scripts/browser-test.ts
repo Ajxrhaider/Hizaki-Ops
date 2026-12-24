@@ -72,10 +72,12 @@ try {
           await viewer.getByText('Mailbox access required.').waitFor();
           assert.equal(await viewer.getByRole('link',{name:'Team',exact:true}).count(),0);
           await viewer.getByRole('link',{name:'Leads',exact:true}).click();
-          await viewer.getByLabel('Name',{exact:true}).fill('Blocked');
-          await viewer.getByLabel('Email',{exact:true}).fill('blocked@example.test');
-          await viewer.getByRole('button',{name:'Add record'}).click();
-          await viewer.getByText('Your role is read-only.').waitFor();
+          assert.equal(await viewer.getByRole('button',{name:'Add record'}).count(),0);
+          await viewer.getByRole('link',{name:'Billing',exact:true}).click();
+          assert.equal(await viewer.getByRole('button',{name:'Issue invoice'}).count(),0);
+          await viewer.getByRole('link',{name:'Workstreams',exact:true}).click();
+          await viewer.getByRole('link',{name:/Technical services/}).click();
+          assert.equal(await viewer.getByRole('button',{name:'Add work order'}).count(),0);
         } finally { await viewer.close(); }
       }
       await page.getByRole('link',{name:'Requests',exact:true}).click();
@@ -108,6 +110,14 @@ try {
       await page.getByLabel('New note').fill('Synthetic customer note');
       await page.getByRole('button', {name:'Add note'}).click();
       await page.getByText('Synthetic customer note').waitFor();
+      await page.route('**/api/workspace/customers/*/activity', route => route.request().method()==='GET' ? route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Unavailable'})}) : route.continue());
+      await page.getByLabel('New note').fill('Saved despite refresh failure');
+      await page.getByRole('button',{name:'Add note'}).click();
+      await page.getByText(/Saved, but activity could not refresh/).waitFor();
+      assert.equal(await page.getByLabel('New note').count(),0);
+      await page.unroute('**/api/workspace/customers/*/activity');
+      await page.getByRole('button',{name:'Retry activity'}).click();
+      await page.getByText('Saved despite refresh failure').waitFor();
       await page.getByLabel('Follow-up title').fill('Synthetic check in');
       await page.getByLabel('Due date (optional)').fill('2026-12-30');
       await page.getByRole('button', {name:'Add follow-up'}).click();

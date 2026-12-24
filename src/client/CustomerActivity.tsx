@@ -13,7 +13,7 @@ export function CustomerActivity({id,name,read,write,canWrite,close}:{id:string;
  async function add(e:FormEvent,kind:'notes'|'followups'){
   e.preventDefault();if(busy)return;setBusy(true);setError('');let saved=false;
   try{await write(`/customers/${id}/${kind}`,kind==='notes'?{body:note}:{title,dueDate:dueDate||null});saved=true;if(kind==='notes')setNote('');else{setTitle('');setDueDate('');}await load();}
-  catch(e){setError(saved?'Saved, but activity could not refresh. Retry loading before adding it again.':e instanceof Error?e.message:'Unable to save.');}
+  catch(e){setData(null);setError(saved?'Saved, but activity could not refresh. Retry loading before adding it again.':e instanceof Error?e.message:'Unable to save.');}
   finally{setBusy(false);}
  }
  // Discard stale activity after uncertain writes and require an explicit reload.
