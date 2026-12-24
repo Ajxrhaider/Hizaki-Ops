@@ -28,6 +28,7 @@ npm run typecheck
 npm test
 npm run test:browser
 npm run build
+npm run check:build-output
 npm audit --audit-level=high
 ```
 
@@ -80,3 +81,5 @@ For a candid security review, offline and provider-test gates, and remaining lim
 The local synthetic mail module is optional: set `HIZAKI_MOCK_MAIL=off` in the process environment before starting the API to disable its routes and navigation. Data remains intact. It is not a standalone application and has no real transport; see [mail module boundaries](docs/mail-plan.md).
 
 For proposed release gates and a backup/restore drill, see [production readiness](docs/production-readiness.md). No real database upgrade is authorized by this plan.
+
+For the proposed, approval-gated AfeesHost test workflow and current blockers, see [cPanel test plan](docs/cpanel-test-plan.md). Do not expose the current local-only server.
