@@ -29,9 +29,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 10) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 11) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -102,6 +102,13 @@ export function workspaceRouter(db: Database.Database, secret: string) {
   // This server-side guard covers all current and future workspace mutations.
   router.use((req,res,next)=>{if(['GET','HEAD','OPTIONS'].includes(req.method))return next();const u=findUser(req);if(u?.role==='viewer')return res.status(403).json({error:'Your role is read-only.'});return next();});
   const requireOwner=(req:Request,res:Response,next:NextFunction)=>{const u=findUser(req);if(!u)return res.status(401).json({error:'Sign in to continue.'});if(u.role!=='owner')return res.status(403).json({error:'Owner access required.'});return next();};
+  const requestInput = z.object({ requesterName:z.string().trim().min(1).max(120), requesterEmail:z.email().max(254), subject:z.string().trim().min(1).max(160) }).strict();
+  router.get('/requests',requireUser,(req,res)=>res.json(db.prepare('SELECT id,requester_name,requester_email,subject,status,created_at FROM service_requests WHERE org_id=? ORDER BY rowid DESC').all(findUser(req)!.org_id)));
+  router.post('/requests',requireUser,(req,res)=>{
+    const u=findUser(req)!, v=requestInput.safeParse(req.body); if(!v.success)return res.status(400).json({error:'Enter a requester name, valid email and subject.'});
+    const record=id(); db.transaction(()=>{db.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run(record,u.org_id,v.data.requesterName,text(v.data.requesterEmail),v.data.subject);audit(u,'request.created',record);})();
+    return res.status(201).json({id:record});
+  });
   registerMockMail(router, db, requireOwner, findUser, audit);
   router.get('/team',requireOwner,(req,res)=>{const u=findUser(req)!;return res.json({users:db.prepare('SELECT id,email,access_role AS role,is_active FROM users WHERE org_id=? ORDER BY email').all(u.org_id),invites:db.prepare('SELECT id,email,expires_at,used_at FROM team_invites WHERE org_id=? ORDER BY rowid DESC').all(u.org_id)});});
   // Deactivation is checked on every request, invalidating existing viewer sessions.

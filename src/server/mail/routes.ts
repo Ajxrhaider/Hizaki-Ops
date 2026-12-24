@@ -6,6 +6,27 @@ import type { User } from '../workspace.js';
 import { mockMail } from './mock.js';
 const linkInput=z.object({workOrderId:z.uuid().nullable(),expectedRevision:z.number().int().min(0).max(2147483647)}).strict();
 export function registerMockMail(router:Router, db:Database.Database, requireOwner:RequestHandler, findUser:(req:Request)=>User|undefined, audit:(user:User,action:string,id:string)=>void){
+ // Mailbox grants confer synthetic read access only, never linking or sending.
+ router.get('/mock-mail/boxes/:box', (req,res,next)=>{
+  const u=findUser(req); if(!u)return res.status(401).json({error:'Sign in to continue.'});
+  const box=String(req.params.box); if(!['inbox','studio'].includes(box))return res.status(404).json({error:'Mailbox not found.'});
+  if(u.role!=='owner'&&!db.prepare('SELECT 1 FROM mock_mail_read_grants WHERE org_id=? AND user_id=? AND mailbox_id=?').get(u.org_id,u.id,box))return res.status(403).json({error:'Mailbox access required.'});
+  if(box==='studio')return res.json({messages:[{id:'mock-studio',sender:'Taylor Example',subject:'Example: creative brief',receivedAt:'2026-01-16',bodyText:'A fictional studio request. No mailbox is connected.'}]});
+  return next();
+ },async(_req,res)=>res.json({messages:await mockMail.listMessages()}));
+ router.get('/mock-mail/grants',requireOwner,(req,res)=>{const u=findUser(req)!;return res.json(db.prepare('SELECT user_id,mailbox_id FROM mock_mail_read_grants WHERE org_id=? ORDER BY user_id,mailbox_id').all(u.org_id));});
+ router.post('/mock-mail/grants',requireOwner,(req,res)=>{
+  const u=findUser(req)!, v=z.object({userId:z.uuid(),mailboxId:z.enum(['inbox','studio']),allow:z.boolean()}).strict().safeParse(req.body);
+  if(!v.success)return res.status(400).json({error:'Choose a user, mailbox and permission.'});
+  const {userId,mailboxId,allow}=v.data;
+  const target=db.prepare("SELECT id FROM users WHERE id=? AND org_id=? AND access_role='viewer' AND is_active=1").get(userId,u.org_id);
+  if(!target)return res.status(404).json({error:'Active viewer not found.'});
+  db.transaction(()=>{
+   const result=allow?db.prepare('INSERT OR IGNORE INTO mock_mail_read_grants(org_id,user_id,mailbox_id) VALUES(?,?,?)').run(u.org_id,userId,mailboxId):db.prepare('DELETE FROM mock_mail_read_grants WHERE org_id=? AND user_id=? AND mailbox_id=?').run(u.org_id,userId,mailboxId);
+   if(result.changes)audit(u,allow?'mock_mail.read_granted':'mock_mail.read_revoked',`${mailboxId}:${userId}`);
+  }).immediate();
+  return res.status(204).end();
+ });
  router.get('/mock-mail',requireOwner,async(req,res)=>{
   const u=findUser(req)!;
   const links=db.prepare('SELECT message_id,work_order_id FROM mock_mail_links WHERE org_id=?').all(u.org_id) as {message_id:string;work_order_id:string}[];

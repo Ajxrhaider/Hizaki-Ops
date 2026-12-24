@@ -57,6 +57,19 @@ try {
           await viewer.getByLabel('Invitation code').fill(invitation);
           await viewer.getByRole('button',{name:'Accept invitation',exact:true}).first().click();
           await viewer.getByText(/Read-only access/).waitFor();
+          await page.getByRole('link',{name:'Synthetic mail access'}).click();
+          await page.getByText('viewer-browser@example.test',{exact:true}).waitFor();
+          await page.getByRole('button',{name:'Grant read'}).first().click();
+          await page.getByText('General: Allowed').waitFor();
+          await viewer.getByRole('link',{name:'Synthetic mail access'}).click();
+          await viewer.getByRole('button',{name:'General inbox'}).click();
+          await viewer.getByText('Example: laptop diagnostics').waitFor();
+          await viewer.getByRole('button',{name:'Studio inbox'}).click();
+          await viewer.getByText('Mailbox access required.').waitFor();
+          await page.getByRole('button',{name:'Revoke read'}).click();
+          await page.getByText('General: Denied').waitFor();
+          await viewer.getByRole('button',{name:'General inbox'}).click();
+          await viewer.getByText('Mailbox access required.').waitFor();
           assert.equal(await viewer.getByRole('link',{name:'Team',exact:true}).count(),0);
           await viewer.getByRole('link',{name:'Leads',exact:true}).click();
           await viewer.getByLabel('Name',{exact:true}).fill('Blocked');
@@ -65,6 +78,13 @@ try {
           await viewer.getByText('Your role is read-only.').waitFor();
         } finally { await viewer.close(); }
       }
+      await page.getByRole('link',{name:'Requests',exact:true}).click();
+      await page.getByLabel('Requester name').fill('Synthetic Requester');
+      await page.getByLabel('Email',{exact:true}).fill('requester@example.test');
+      await page.getByLabel('Subject',{exact:true}).fill('Synthetic intake');
+      await page.getByRole('button',{name:'Save request'}).click();
+      await page.getByText('Synthetic intake',{exact:true}).waitFor();
+      await checkLayout();
       await page.getByRole('link', { name: 'Leads', exact: true }).click();
       await page.getByRole('heading', {name:'Leads', exact:true}).waitFor();
       await checkLayout();

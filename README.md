@@ -68,3 +68,9 @@ The Follow-ups page lists customer follow-ups, with search, open/completed/overd
 ### Simulated inbox
 
 Owners can view a fixed set of synthetic messages and manually associate them with a local work order. This does not connect to a mailbox, create requests, change leads, receive or send email, or support offline sync. Viewers are blocked server-side. Message text is displayed as plain text. SQLite schema versions 9 and 10 add organization-scoped mock links and revision tracking; back up before upgrading. See [mail plan](docs/mail-plan.md) for the temporary permission model, future AfeesHost testing and outstanding desktop/mobile, offline and group-mail work.
+
+### Request and synthetic mailbox prototypes
+
+Service requests are separate intake records: owners can create them and workspace viewers can read them. They do not yet convert into customers or engagements and do not modify existing leads or customers. Only synthetic data should be used. Owners may grant active viewers read access to each of two fictional mailboxes independently; owners retain access, and viewers cannot link messages or send mail. Grants persist when a user is deactivated and take effect again if reactivated; revoke them explicitly if needed. No real mailbox is connected.
+
+SQLite migration 11 is additive and applies automatically at startup. Stop the app and use a SQLite-aware backup including WAL state, then verify restoration to a separate path before opening a real database with a newer version. Older versions reject v11 databases. Restoring a snapshot discards subsequent writes; do not run mixed versions against one database.
