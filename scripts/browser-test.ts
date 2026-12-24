@@ -120,8 +120,8 @@ try {
       await checkLayout();
       await page.getByRole('button', {name:'View customer'}).click();
       await page.getByLabel('New note').fill('Synthetic customer note');
-      await page.getByRole('button', {name:'Add note'}).click();
-      await page.getByText('Synthetic customer note').waitFor();
+      await Promise.all([page.waitForResponse(response=>response.url().includes('/activity')&&response.request().method()==='GET'&&response.status()===200),page.getByRole('button', {name:'Add note'}).click()]);
+      await page.getByText('Synthetic customer note',{exact:true}).waitFor();
       await page.route('**/api/workspace/customers/*/activity', route => route.request().method()==='GET' ? route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Unavailable'})}) : route.continue());
       await page.getByLabel('New note').fill('Saved despite refresh failure');
       await page.getByRole('button',{name:'Add note'}).click();
