@@ -315,7 +315,7 @@ try {
       assert.equal(overflow, false, `unexpected horizontal overflow at ${viewport.width}px`);
       console.log(`Browser workflow passed at ${viewport.width}×${viewport.height}`);
     } catch (error) {
-      console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}. Requests: ${events.join(' | ')} URL: ${page.url()} Body: ${(await page.locator('body').innerText()).slice(0, 1500).replaceAll('\n', '%0A')}`);
+      console.error(`::error::Browser workflow failed at ${viewport.width}px: ${String(error).replaceAll('\n', '%0A')}. Requests: ${events.slice(-12).join(' | ')} URL: ${page.url()} Body: ${(await page.locator('body').innerText()).slice(0, 800).replaceAll('\n', '%0A')}`);
       throw error;
     } finally { await page.close(); }
     } finally {
