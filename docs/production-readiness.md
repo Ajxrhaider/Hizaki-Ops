@@ -13,7 +13,7 @@ Hizaki Ops is a local prototype, not ready for real customer data or a productio
 
 ## Backup and restore drill (no real database access authorized)
 
-The API automatically applies migrations at startup, including versions 16 and 17. Before touching any real database, obtain explicit approval and identify the exact source, operator, destination, retention and access controls. Never run older and newer binaries against the same SQLite file. No command in this plan should be run on an existing database until approved.
+The API automatically applies migrations at startup, including versions 16, 17 and 18. Before touching any real database, obtain explicit approval and identify the exact source, operator, destination, retention and access controls. Never run older and newer binaries against the same SQLite file. No command in this plan should be run on an existing database until approved.
 
 1. Stop the app and **all** writers; identify processes, database path and WAL/SHM state without exposing data or secrets. Record schema version and a non-sensitive inventory/count baseline. Never delete WAL or SHM files to force a backup.
 2. Use SQLite's online backup API or another SQLite-aware method that captures a consistent database including committed WAL state. Store encrypted backups in restricted, separate storage; verify permissions, completeness, integrity and retention. Keep the original backup immutable. A copy of only the main file while SQLite is active can omit committed data.

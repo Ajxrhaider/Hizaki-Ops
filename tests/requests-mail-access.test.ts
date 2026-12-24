@@ -70,14 +70,34 @@ it('isolates requests and enforces independently revocable synthetic mailbox gra
   expect((await a.post('/api/workspace/mock-mail/grants').set('x-csrf-token',csrf).send({...grant,allow:false})).status).toBe(204);
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(403);
   expect(db.prepare("SELECT action FROM audit_events WHERE action IN ('request.created','mock_mail.read_granted','mock_mail.read_revoked') ORDER BY rowid").all()).toEqual([{action:'request.created'},{action:'mock_mail.read_granted'},{action:'mock_mail.read_revoked'}]);
+  // A second pre-deactivation session must also stay revoked after reactivation.
+  const v2=request.agent(app),v2t=(await v2.get('/api/workspace/csrf')).body.csrf;
+  expect((await v2.post('/api/workspace/auth/login').set('x-csrf-token',v2t).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(200);
+  expect((await a.post(`/api/workspace/team/members/${otherUser}/deactivate`).set('x-csrf-token',csrf)).status).toBe(404);
+  expect((await b.get('/api/workspace/me')).status).toBe(200);
   // Deactivation revokes all grants atomically. A later reactivation never restores them.
   for(const mailboxId of ['inbox','studio']) expect((await a.post('/api/workspace/mock-mail/grants').set('x-csrf-token',csrf).send({...grant,mailboxId,allow:true})).status).toBe(204);
+  // A failed audit write must roll back deactivation, session revocation and grant removal.
+  const before=db.prepare('SELECT session_version FROM users WHERE id=?').get(viewer.id);
+  db.exec("CREATE TRIGGER fail_deactivation_audit BEFORE INSERT ON audit_events WHEN NEW.action='team.member_deactivated' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
+  expect((await a.post(`/api/workspace/team/members/${viewer.id}/deactivate`).set('x-csrf-token',csrf)).status).toBe(500);
+  expect(db.prepare('SELECT session_version FROM users WHERE id=?').get(viewer.id)).toEqual(before);
+  expect((await v.get('/api/workspace/me')).status).toBe(200);
+  expect(db.prepare('SELECT count(*) AS n FROM mock_mail_read_grants WHERE user_id=?').get(viewer.id)).toEqual({n:2});
+  db.exec('DROP TRIGGER fail_deactivation_audit');
   expect((await a.post(`/api/workspace/team/members/${viewer.id}/deactivate`).set('x-csrf-token',csrf)).status).toBe(204);
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(401);
   expect(db.prepare('SELECT count(*) AS n FROM mock_mail_read_grants WHERE user_id=?').get(viewer.id)).toEqual({n:0});
   expect(db.prepare('SELECT count(*) AS n FROM mock_mail_send_as_grants WHERE user_id=?').get(viewer.id)).toEqual({n:0});
   expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='mock_mail.send_as_revoked'").get()).toEqual({n:2});
   db.prepare('UPDATE users SET is_active=1 WHERE id=?').run(viewer.id); // synthetic simulation of a future activation workflow
+  expect((await v.get('/api/workspace/me')).status).toBe(401);
+  expect((await v2.get('/api/workspace/me')).status).toBe(401);
+  expect((await v.post('/api/workspace/requests').set('x-csrf-token',vc).send(payload)).status).toBe(401);
+  expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(401);
+  const freshCsrf=(await v.get('/api/workspace/csrf')).body.csrf;
+  expect((await v.post('/api/workspace/auth/login').set('x-csrf-token',freshCsrf).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(200);
+  expect((await v.get('/api/workspace/me')).status).toBe(200);
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(403);
   expect((await v.get('/api/workspace/mock-mail/boxes/studio')).status).toBe(403);
   expect((await a.get('/api/workspace/mock-mail/send-as-grants')).body).toEqual([]);

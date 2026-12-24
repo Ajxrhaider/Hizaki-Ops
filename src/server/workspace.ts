@@ -14,7 +14,7 @@ import { registerServiceDesks } from './service-desks.js';
 import { registerMockMail } from './mail/routes.js';
 import type { MailReader } from './mail/provider.js';
 
-declare module 'express-session' { interface SessionData { userId?: string; csrf?: string } }
+declare module 'express-session' { interface SessionData { userId?: string; sessionVersion?: string; csrf?: string } }
 export type User = { id: string; org_id: string; email: string; role: 'owner' | 'viewer'; org_name: string };
 const person = z.object({ name: z.string().trim().min(1).max(120), email: z.email().max(254) }).strict();
 // Each self-registered account receives its own isolated development workspace.
@@ -30,9 +30,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 17) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 18) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql', '017_request_idempotency.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql', '017_request_idempotency.sql', '018_session_revocation.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -61,7 +61,7 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
     if (!token || !expected || !/^[0-9a-f]{64}$/.test(token) || token.length !== expected.length || !timingSafeEqual(Buffer.from(token), Buffer.from(expected))) return res.status(403).json({ error: 'Session expired. Refresh and try again.' });
     return next();
   });
-  const findUser = (req: Request): User | undefined => db.prepare('SELECT users.id, org_id, email, access_role AS role, organizations.name AS org_name FROM users JOIN organizations ON organizations.id = users.org_id WHERE users.id = ? AND users.is_active = 1').get(req.session.userId ?? '') as User | undefined;
+  const findUser = (req: Request): User | undefined => db.prepare('SELECT users.id, org_id, email, access_role AS role, organizations.name AS org_name FROM users JOIN organizations ON organizations.id = users.org_id WHERE users.id = ? AND users.is_active = 1 AND users.session_version = ?').get(req.session.userId ?? '', req.session.sessionVersion ?? '') as User | undefined;
   const requireUser = (req: Request, res: Response, next: NextFunction) => { if (!findUser(req)) return res.status(401).json({ error: 'Sign in to continue.' }); return next(); };
   const audit = (user: User, action: string, record: string) => db.prepare('INSERT INTO audit_events(id,org_id,actor_id,action,record_id) VALUES(?,?,?,?,?)').run(id(), user.org_id, user.id, action, record);
   router.post('/auth/signup', async (req, res, next) => {
@@ -70,7 +70,7 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
       const hash = await bcrypt.hash(input.data.password, 12); const org = id(), user = id(), email = text(input.data.email);
       const created = db.transaction(() => { if (db.prepare('SELECT id FROM organizations LIMIT 1').get()) return false; db.prepare('INSERT INTO organizations VALUES(?,?)').run(org, defaultOrgName); db.prepare('INSERT INTO users(id,org_id,email,password_hash,role) VALUES(?,?,?,?,?)').run(user, org, email, hash, 'owner'); audit({ id: user, org_id: org, email, role: 'owner', org_name: defaultOrgName }, 'workspace.created', org); return true; })();
       if (!created) return res.status(409).json({ error: 'Workspace already exists. Sign in or accept an invitation.' });
-      req.session.regenerate((error) => { if (error) return next(error); req.session.userId = user; req.session.csrf = randomBytes(32).toString('hex'); return res.status(201).json({ csrf: req.session.csrf }); });
+      req.session.regenerate((error) => { if (error) return next(error); req.session.userId = user; req.session.sessionVersion = 'initial'; req.session.csrf = randomBytes(32).toString('hex'); return res.status(201).json({ csrf: req.session.csrf }); });
     } catch (error) { if (error instanceof Database.SqliteError && error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Unable to create account with this email.' }); return next(error); }
   });
   // Invitations are bearer secrets: store only their digest and redeem atomically.
@@ -87,16 +87,16 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
         audit({id:user,org_id:invite.org_id,email,role:'viewer',org_name:''},'team.invitation_accepted',user); return true;
       })();
       if(!accepted)return res.status(400).json({error:'Invitation is invalid, expired, already used, or email is unavailable.'});
-      req.session.regenerate(error=>{if(error)return next(error);req.session.userId=user;req.session.csrf=randomBytes(32).toString('hex');return res.status(201).json({csrf:req.session.csrf});});
+      req.session.regenerate(error=>{if(error)return next(error);req.session.userId=user;req.session.sessionVersion='initial';req.session.csrf=randomBytes(32).toString('hex');return res.status(201).json({csrf:req.session.csrf});});
     } catch(error){return next(error);}
   });
   router.post('/auth/login', async (req, res, next) => {
     const input = login.safeParse(req.body); if (!input.success) return res.status(400).json({ error: 'Enter your email and password.' });
-    const row = db.prepare('SELECT id, password_hash FROM users WHERE email = ? AND is_active = 1').get(text(input.data.email)) as { id: string; password_hash: string } | undefined;
+    const row = db.prepare('SELECT id, password_hash, session_version FROM users WHERE email = ? AND is_active = 1').get(text(input.data.email)) as { id: string; password_hash: string; session_version: string } | undefined;
     // A fixed bcrypt hash keeps nonexistent-user failures on the same expensive path.
     const valid = await bcrypt.compare(input.data.password, row?.password_hash ?? '$2b$12$C6UzMDM.H6dfI/f/IKcEe.4I1pF.wOuZp5r12fSxjAe0iAeQQm3Y6');
     if (!row || !valid) return res.status(401).json({ error: 'Incorrect email or password.' });
-    req.session.regenerate((error) => { if (error) return next(error); req.session.userId = row.id; req.session.csrf = randomBytes(32).toString('hex'); return res.json({ csrf: req.session.csrf }); });
+    req.session.regenerate((error) => { if (error) return next(error); req.session.userId = row.id; req.session.sessionVersion = row.session_version; req.session.csrf = randomBytes(32).toString('hex'); return res.json({ csrf: req.session.csrf }); });
   });
   router.post('/auth/logout', requireUser, (req, res, next) => { req.session.destroy((error) => error ? next(error) : res.clearCookie('connect.sid').status(204).end()); });
   // A viewer can inspect operational and billing data but cannot modify it.
@@ -154,7 +154,7 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
   if(mail) registerMockMail(router, db, requireOwner, findUser, audit, mail);
   router.get('/team',requireOwner,(req,res)=>{const u=findUser(req)!;return res.json({users:db.prepare('SELECT id,email,access_role AS role,is_active FROM users WHERE org_id=? ORDER BY email').all(u.org_id),invites:db.prepare('SELECT id,email,expires_at,used_at FROM team_invites WHERE org_id=? ORDER BY rowid DESC').all(u.org_id)});});
   // Deactivation is checked on every request, invalidating existing viewer sessions.
-  router.post('/team/members/:id/deactivate',requireOwner,(req,res)=>{const u=findUser(req)!;const changed=db.transaction(()=>{const r=db.prepare("UPDATE users SET is_active=0 WHERE org_id=? AND id=? AND access_role='viewer' AND is_active=1").run(u.org_id,req.params.id);if(r.changes){const grants=db.prepare('SELECT mailbox_id FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').all(u.org_id,req.params.id) as {mailbox_id:string}[]; db.prepare('DELETE FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').run(u.org_id,req.params.id); for(const grant of grants)audit(u,'mock_mail.read_revoked',`${grant.mailbox_id}:${String(req.params.id)}`); const sendGrants=db.prepare('SELECT mailbox_id FROM mock_mail_send_as_grants WHERE org_id=? AND user_id=?').all(u.org_id,req.params.id) as {mailbox_id:string}[]; db.prepare('DELETE FROM mock_mail_send_as_grants WHERE org_id=? AND user_id=?').run(u.org_id,req.params.id); for(const grant of sendGrants)audit(u,'mock_mail.send_as_revoked',`${grant.mailbox_id}:${String(req.params.id)}`); audit(u,'team.member_deactivated',String(req.params.id));}return r.changes;})();return changed?res.status(204).end():res.status(404).json({error:'Active viewer not found.'});});
+  router.post('/team/members/:id/deactivate',requireOwner,(req,res)=>{const u=findUser(req)!;const changed=db.transaction(()=>{const r=db.prepare("UPDATE users SET is_active=0,session_version=? WHERE org_id=? AND id=? AND access_role='viewer' AND is_active=1").run(randomUUID(),u.org_id,req.params.id);if(r.changes){const grants=db.prepare('SELECT mailbox_id FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').all(u.org_id,req.params.id) as {mailbox_id:string}[]; db.prepare('DELETE FROM mock_mail_read_grants WHERE org_id=? AND user_id=?').run(u.org_id,req.params.id); for(const grant of grants)audit(u,'mock_mail.read_revoked',`${grant.mailbox_id}:${String(req.params.id)}`); const sendGrants=db.prepare('SELECT mailbox_id FROM mock_mail_send_as_grants WHERE org_id=? AND user_id=?').all(u.org_id,req.params.id) as {mailbox_id:string}[]; db.prepare('DELETE FROM mock_mail_send_as_grants WHERE org_id=? AND user_id=?').run(u.org_id,req.params.id); for(const grant of sendGrants)audit(u,'mock_mail.send_as_revoked',`${grant.mailbox_id}:${String(req.params.id)}`); audit(u,'team.member_deactivated',String(req.params.id));}return r.changes;})();return changed?res.status(204).end():res.status(404).json({error:'Active viewer not found.'});});
   router.post('/team/invites',requireOwner,(req,res)=>{const u=findUser(req)!;const v=z.object({email:z.email().max(254)}).strict().safeParse(req.body);if(!v.success)return res.status(400).json({error:'Enter a valid email.'});const email=text(v.data.email);if(db.prepare('SELECT id FROM users WHERE email=?').get(email))return res.status(409).json({error:'Account already exists.'});const token=randomBytes(32).toString('hex'), invite=id(), expires=Date.now()+24*60*60*1000;db.transaction(()=>{db.prepare('INSERT INTO team_invites(id,org_id,email,token_hash,expires_at) VALUES(?,?,?,?,?)').run(invite,u.org_id,email,createHash('sha256').update(token).digest('hex'),expires);audit(u,'team.invitation_created',invite);})();return res.status(201).json({token,expiresAt:expires});});
   router.post('/team/invites/:id/revoke',requireOwner,(req,res)=>{const u=findUser(req)!;const changed=db.transaction(()=>{const r=db.prepare('UPDATE team_invites SET used_at=? WHERE org_id=? AND id=? AND used_at IS NULL').run(Date.now(),u.org_id,req.params.id);if(r.changes)audit(u,'team.invitation_revoked',String(req.params.id));return r.changes;})();return changed?res.status(204).end():res.status(404).json({error:'Invitation not found or no longer active.'});});
   router.get('/me', requireUser, (req, res) => { const u = findUser(req)!; res.json({ email: u.email, role: u.role, organization: u.org_name, mockMailEnabled: mail !== null }); });

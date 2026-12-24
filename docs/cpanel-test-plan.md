@@ -4,7 +4,7 @@
 
 The intended test domain is `ops-test.hizakilabs.com`; `ops.hizakilabs.com` is reserved for a later production decision and is outside this plan. Neither domain, DNS nor cPanel has been changed. **Do not start or expose the current build on cPanel yet**, even with synthetic data. The existing server rejects production mode, listens on loopback as a local development server, runs only the API, and does not serve the built React frontend. Vite's API proxy exists only during development. There is no tested cPanel/Passenger entrypoint or confirmed cPanel routing contract. Choosing a non-production mode does not make it safe.
 
-The current API automatically opens and migrates SQLite on startup (through version 17), signs sessions with a process-random secret, uses an in-memory session store and non-Secure cookies, offers first-account bootstrap to the first caller, and has per-process rate limits. It is not suitable for an internet-accessible hosted test. The PostgreSQL schema is experimental and is not connected to the app. A successful build, native module check or Vercel preview does not resolve these blockers.
+The current API automatically opens and migrates SQLite on startup (through version 18), signs sessions with a process-random secret, uses an in-memory session store and non-Secure cookies, offers first-account bootstrap to the first caller, and has per-process rate limits. It is not suitable for an internet-accessible hosted test. The PostgreSQL schema is experimental and is not connected to the app. A successful build, native module check or Vercel preview does not resolve these blockers.
 
 ## Required cPanel capabilities to confirm before implementation
 
