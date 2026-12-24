@@ -28,25 +28,30 @@ const id = () => randomUUID();
 /** Open a dedicated SQLite database; never reset data during startup. */
 export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
-  db.pragma('foreign_keys = ON');
-  const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 18) { db.close(); throw new Error('Unsupported database version'); }
-  // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql', '017_request_idempotency.sql', '018_session_revocation.sql'];
-  for (let i = version; i < migrations.length; i++) {
-    const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
-    db.transaction(() => {
-      db.exec(sql);
-      if (i === 4) {
-        // Version 4 briefly existed without this column during local development.
-        // Do not rebuild users or drop data; both variants migrate safely.
-        const columns = db.pragma('table_info(users)') as { name: string }[];
-        if (!columns.some(column => column.name === 'is_active')) db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1))');
-      }
-      db.pragma(`user_version = ${i + 1}`);
-    })();
+  try {
+    db.pragma('foreign_keys = ON');
+    const version = db.pragma('user_version', { simple: true });
+    if (typeof version !== 'number' || version < 0 || version > 18) throw new Error('Unsupported database version');
+    // Each version is applied atomically; an existing database is never reset.
+    const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql', '017_request_idempotency.sql', '018_session_revocation.sql'];
+    for (let i = version; i < migrations.length; i++) {
+      const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
+      db.transaction(() => {
+        db.exec(sql);
+        if (i === 4) {
+          // Version 4 briefly existed without this column during local development.
+          // Do not rebuild users or drop data; both variants migrate safely.
+          const columns = db.pragma('table_info(users)') as { name: string }[];
+          if (!columns.some(column => column.name === 'is_active')) db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1))');
+        }
+        db.pragma(`user_version = ${i + 1}`);
+      })();
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
   }
-  return db;
 }
 
 export function workspaceRouter(db: Database.Database, secret: string, mail: MailReader | null) {

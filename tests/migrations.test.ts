@@ -1,5 +1,5 @@
 /** Upgrade a synthetic v1 database in place without resetting existing records. */
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -188,4 +188,36 @@ it('upgrades a synthetic v17 backup without changing user accounts or related re
   expect(upgraded.pragma('foreign_key_check')).toEqual([]);expect(upgraded.pragma('integrity_check',{simple:true})).toBe('ok');upgraded.close();
   const snapshot=new Database(backup,{readonly:true});expect(snapshot.pragma('user_version',{simple:true})).toBe(17);expect(snapshot.prepare('SELECT email FROM users').get()).toEqual({email:'viewer@example.test'});snapshot.close();
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+it('rejects a newer synthetic database without changing its version or records', () => {
+ const dir=mkdtempSync(join(tmpdir(),'hizaki-future-')), path=join(dir,'future.sqlite');
+ try {
+  const future=new Database(path); future.exec('CREATE TABLE sentinel(value TEXT); INSERT INTO sentinel VALUES (\'preserved\')'); future.pragma('user_version=19'); future.close();
+  expect(() => openWorkspace(path)).toThrow('Unsupported database version');
+  const check=new Database(path,{readonly:true});
+  expect(check.pragma('user_version',{simple:true})).toBe(19);
+  expect(check.prepare('SELECT value FROM sentinel').get()).toEqual({value:'preserved'}); check.close();
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+it('rolls back a failing synthetic migration and releases the database connection', () => {
+ const dir=mkdtempSync(join(tmpdir(),'hizaki-migration-failure-')), path=join(dir,'broken.sqlite');
+ try {
+  const broken=new Database(path);
+  broken.exec(readFileSync(new URL('../migrations/001_workspace.sql',import.meta.url),'utf8'));
+  // A conflicting table makes migration 2 fail. This file contains fictional data only.
+  broken.exec("CREATE TABLE invoices(sentinel TEXT); INSERT INTO invoices VALUES('preserved')");
+  broken.pragma('user_version=1'); broken.close();
+  const closeSpy=vi.spyOn(Database.prototype, 'close');
+  try {
+   expect(() => openWorkspace(path)).toThrow();
+   expect(closeSpy).toHaveBeenCalledTimes(1);
+  } finally {closeSpy.mockRestore();}
+  const check=new Database(path);
+  expect(check.pragma('user_version',{simple:true})).toBe(1);
+  expect(check.prepare('SELECT sentinel FROM invoices').get()).toEqual({sentinel:'preserved'});
+  expect(check.pragma('integrity_check',{simple:true})).toBe('ok');
+  check.close();
+ } finally {rmSync(dir,{recursive:true,force:true});}
 });
