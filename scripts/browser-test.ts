@@ -13,7 +13,7 @@ try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     // Independent in-memory servers prevent one viewport consuming the other's rate limit.
     const db = openWorkspace(':memory:');
-    const api = createApp({ db, secret: 'synthetic-browser-test-secret-with-sufficient-length' }).listen(0, '127.0.0.1');
+    const api = createApp({ db, secret: 'synthetic-browser-test-secret-with-sufficient-length' }, {apiRateLimit:1000}).listen(0, '127.0.0.1');
     await new Promise<void>((resolve, reject) => { api.once('listening', resolve); api.once('error', reject); });
     const address = api.address();
     if (!address || typeof address === 'string') throw new Error('API did not obtain a port');
@@ -215,7 +215,7 @@ try {
       const pattern=`**/api/workspace/work-orders/${firstOrder.id}/tasks`;
       await page.route(pattern,async route=>{entered();await gate;await route.continue();});
       await page.locator('article').filter({hasText:'Synthetic diagnosis'}).getByRole('button',{name:'Open work order'}).click();
-      await intercepted;
+      try { await Promise.race([intercepted,new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error('Task request was not intercepted')),10000))]); } catch(error) { release(); throw error; }
       await page.locator('article').filter({hasText:'Second synthetic order'}).getByRole('button',{name:'Open work order'}).click();
       await page.getByLabel('Second order task').waitFor();release();
       await page.unroute(pattern);
