@@ -36,4 +36,4 @@ Packaging is undecided: assess a browser/PWA (limited background and offline beh
 
 ## Synthetic read permissions
 
-Owners can grant and revoke read access for active viewers independently for the general and studio synthetic mailboxes. Viewer grants do not allow linking or sending; owners have access by role. Deactivation blocks login but preserves grants on reactivation. These are prototype-only permissions, not provider provisioning, shared inbox membership, or send-as authorization. Requests are separate intake records and cannot yet be linked to messages or converted to engagements.
+Owners can grant and revoke read access for active viewers independently for the general and studio synthetic mailboxes. Viewer grants do not allow linking or sending; owners have access by role. Deactivation blocks login and revokes grants; future reactivation must not restore them. These are prototype-only permissions, not provider provisioning, shared inbox membership, or send-as authorization. Requests are separate intake records and cannot yet be linked to messages or converted to engagements.

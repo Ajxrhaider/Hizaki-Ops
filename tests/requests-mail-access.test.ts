@@ -38,5 +38,14 @@ it('isolates requests and enforces independently revocable synthetic mailbox gra
   expect((await a.post('/api/workspace/mock-mail/grants').set('x-csrf-token',csrf).send({...grant,allow:false})).status).toBe(204);
   expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(403);
   expect(db.prepare("SELECT action FROM audit_events WHERE action IN ('request.created','mock_mail.read_granted','mock_mail.read_revoked') ORDER BY rowid").all()).toEqual([{action:'request.created'},{action:'mock_mail.read_granted'},{action:'mock_mail.read_revoked'}]);
+  // Deactivation revokes all grants atomically. A later reactivation never restores them.
+  for(const mailboxId of ['inbox','studio']) expect((await a.post('/api/workspace/mock-mail/grants').set('x-csrf-token',csrf).send({...grant,mailboxId,allow:true})).status).toBe(204);
+  expect((await a.post(`/api/workspace/team/members/${viewer.id}/deactivate`).set('x-csrf-token',csrf)).status).toBe(204);
+  expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(401);
+  expect(db.prepare('SELECT count(*) AS n FROM mock_mail_read_grants WHERE user_id=?').get(viewer.id)).toEqual({n:0});
+  db.prepare('UPDATE users SET is_active=1 WHERE id=?').run(viewer.id); // synthetic simulation of a future activation workflow
+  expect((await v.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(403);
+  expect((await v.get('/api/workspace/mock-mail/boxes/studio')).status).toBe(403);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='mock_mail.read_revoked'").get()).toEqual({n:3});
  }finally{db.close();}
 });
