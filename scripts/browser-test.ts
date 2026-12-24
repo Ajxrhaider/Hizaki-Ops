@@ -331,6 +331,11 @@ try {
       await page.getByRole('button', { name: 'Remove item 2' }).click();
       assert.equal(await page.locator('fieldset').count(), 1);
       assert.equal(await page.getByRole('button', { name: 'Remove item 1' }).isDisabled(), true);
+      await page.getByRole('button', { name: 'Clear estimate' }).click();
+      assert.equal(await page.getByLabel('Description').inputValue(), '');
+      assert.equal(await page.getByLabel('Quantity').inputValue(), '1');
+      assert.equal(await page.getByLabel(/Tax rate/).inputValue(), '0');
+      assert.equal(await page.getByText('NGN 40.31').count(), 0);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       assert.equal(overflow, false, `unexpected horizontal overflow at ${viewport.width}px`);
       console.log(`Browser workflow passed at ${viewport.width}×${viewport.height}`);

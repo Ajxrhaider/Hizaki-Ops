@@ -23,6 +23,9 @@ export function createApp(workspace?: { db: Database.Database; secret: string },
   // Estimates may contain sensitive descriptions; prevent shared caches from retaining them.
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api', rateLimit({ windowMs: 60_000, limit: options?.apiRateLimit ?? 120, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests. Please wait and retry.' } }));
+  // Allow the documented 100 estimate lines, including JSON-escaped Unicode,
+  // without increasing the body limit for state-changing workspace routes.
+  app.use('/api/estimate', express.json({ limit: '160kb' }));
   app.use(express.json({ limit: '16kb' }));
   if (workspace) app.use('/api/workspace', workspaceRouter(workspace.db, workspace.secret, options?.mockMail === undefined ? mockMail : options.mockMail));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'stateless-estimator' }));
