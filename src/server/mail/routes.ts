@@ -19,12 +19,14 @@ export function registerMockMail(router:Router, db:Database.Database, requireOwn
   const u=findUser(req)!, v=z.object({userId:z.uuid(),mailboxId:z.enum(['inbox','studio']),allow:z.boolean()}).strict().safeParse(req.body);
   if(!v.success)return res.status(400).json({error:'Choose a user, mailbox and permission.'});
   const {userId,mailboxId,allow}=v.data;
-  const target=db.prepare("SELECT id FROM users WHERE id=? AND org_id=? AND access_role='viewer' AND is_active=1").get(userId,u.org_id);
-  if(!target)return res.status(404).json({error:'Active viewer not found.'});
-  db.transaction(()=>{
+  const changed=db.transaction(()=>{
+   const target=db.prepare("SELECT id FROM users WHERE id=? AND org_id=? AND access_role='viewer' AND is_active=1").get(userId,u.org_id);
+   if(!target)return false;
    const result=allow?db.prepare('INSERT OR IGNORE INTO mock_mail_read_grants(org_id,user_id,mailbox_id) VALUES(?,?,?)').run(u.org_id,userId,mailboxId):db.prepare('DELETE FROM mock_mail_read_grants WHERE org_id=? AND user_id=? AND mailbox_id=?').run(u.org_id,userId,mailboxId);
    if(result.changes)audit(u,allow?'mock_mail.read_granted':'mock_mail.read_revoked',`${mailboxId}:${userId}`);
+   return true;
   }).immediate();
+  if(!changed)return res.status(404).json({error:'Active viewer not found.'});
   return res.status(204).end();
  });
  router.get('/mock-mail',requireOwner,async(req,res)=>{
