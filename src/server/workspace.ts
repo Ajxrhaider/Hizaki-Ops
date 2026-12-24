@@ -30,9 +30,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 15) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 16) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -150,7 +150,18 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
   router.get('/overview', requireUser, (req, res) => { const u = findUser(req)!; const count = (table: 'leads' | 'customers' | 'engagements' | 'tickets') => (db.prepare(`SELECT count(*) AS count FROM ${table} WHERE org_id = ?`).get(u.org_id) as { count: number }).count; res.json({ leads: count('leads'), customers: count('customers'), engagements: count('engagements'), tickets: count('tickets'), followups: (db.prepare("SELECT count(*) AS count FROM customer_followups WHERE org_id=? AND status='open'").get(u.org_id) as {count:number}).count, activity: db.prepare('SELECT action,created_at FROM audit_events WHERE org_id = ? ORDER BY rowid DESC LIMIT 10').all(u.org_id) }); });
   router.get('/leads', requireUser, (req, res) => res.json(db.prepare('SELECT id,name,email,status,created_at FROM leads WHERE org_id = ? ORDER BY rowid DESC').all(findUser(req)!.org_id)));
   router.post('/leads', requireUser, (req, res) => { const u = findUser(req)!; const v = person.safeParse(req.body); if (!v.success) return res.status(400).json({ error: 'Enter a name and valid email.' }); const record = id(); db.transaction(() => { db.prepare("INSERT INTO leads(id,org_id,name,email,status) VALUES(?,?,?,?, 'new')").run(record,u.org_id,v.data.name,text(v.data.email)); audit(u,'lead.created',record); })(); return res.status(201).json({ id: record }); });
-  router.post('/leads/:id/convert', requireUser, (req, res) => { const u = findUser(req)!; const lead = db.prepare("SELECT name,email FROM leads WHERE id = ? AND org_id = ? AND status = 'new'").get(req.params.id,u.org_id) as { name: string; email: string } | undefined; if (!lead) return res.status(404).json({ error: 'Lead not found or already converted.' }); const record = id(); db.transaction(() => { db.prepare('INSERT INTO customers(id,org_id,name,email) VALUES(?,?,?,?)').run(record,u.org_id,lead.name,lead.email); db.prepare("UPDATE leads SET status='converted' WHERE id=? AND org_id=?").run(req.params.id,u.org_id); audit(u,'lead.converted',record); })(); return res.status(201).json({ id: record }); });
+  router.post('/leads/:id/convert', requireUser, (req, res) => {
+    const u=findUser(req)!;
+    // Lock before reading: concurrent processes must not both convert the same lead.
+    const record=db.transaction(()=>{
+      const lead=db.prepare("SELECT name,email FROM leads WHERE id=? AND org_id=? AND status='new'").get(req.params.id,u.org_id) as {name:string;email:string}|undefined;
+      if(!lead)return null;
+      const customer=id();db.prepare('INSERT INTO customers(id,org_id,name,email) VALUES(?,?,?,?)').run(customer,u.org_id,lead.name,lead.email);
+      db.prepare("UPDATE leads SET status='converted' WHERE id=? AND org_id=? AND status='new'").run(req.params.id,u.org_id);
+      audit(u,'lead.converted',customer);return customer;
+    }).immediate();
+    return record?res.status(201).json({id:record}):res.status(404).json({error:'Lead not found or already converted.'});
+  });
   router.get('/customers', requireUser, (req,res) => res.json(db.prepare('SELECT id,name,email,created_at FROM customers WHERE org_id = ? ORDER BY rowid DESC').all(findUser(req)!.org_id)));
   for (const table of ['engagements','tickets'] as const) {
     const field = table === 'engagements' ? 'title' : 'subject'; const initial = table === 'engagements' ? 'active' : 'open';
