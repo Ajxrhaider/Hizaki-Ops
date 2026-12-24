@@ -8,7 +8,7 @@ The mock inbox shows fixed plaintext fixtures and lets an owner explicitly link 
 
 Read grants and **simulated send-as flags** are separate per viewer and synthetic mailbox. Neither implies the other, distribution membership or actual provider permission. Owners manage these flags; viewer linking remains forbidden. No send route or transport exists, and no simulated flag authorizes sending. Deactivation removes both grant types. Real send-as requires independently enforced server authorization, provider capability and owner approval. Distribution, shared inbox and send-as remain distinct requirements.
 
-Migrations 9–15 apply automatically at startup even when the module is off. Stop writers, obtain approval, take a SQLite-aware backup including WAL and verify a restore on a separate path before upgrading any existing database. Restore discards later writes; never run mixed versions against one database. Synthetic tests do not replace a real recovery drill.
+Migrations 9–17 apply automatically at startup even when the module is off. Stop writers, obtain approval, take a SQLite-aware backup including WAL and verify a restore on a separate path before upgrading any existing database. Restore discards later writes; never run mixed versions against one database. Synthetic tests do not replace a real recovery drill.
 
 ## Provider design, not a connection
 
@@ -28,7 +28,7 @@ The prototype now has tenant-owned requests with requester information, subject 
 
 ## Backup and recovery boundary
 
-Migrations 9 through 15 run automatically when this version starts against an older SQLite file. Stop the application and take a consistent SQLite backup using SQLite's online backup API or another documented SQLite-aware method that accounts for WAL before running new code. Store it securely and verify integrity and restoration on a separate isolated path; a file copy of only the main database while it is active may omit committed WAL data. Do not overwrite a live database or delete WAL/SHM files. Older application versions reject newer database versions; do not run mixed versions against the same database. The automated v8-to-v10 and v9-to-v10 tests use backups and **synthetic** data on separate temporary files; it is not a tested production recovery procedure. Migration 9 does not change existing leads or customers, and no local database was touched by this development work.
+Migrations 9 through 17 run automatically when this version starts against an older SQLite file. Stop the application and take a consistent SQLite backup using SQLite's online backup API or another documented SQLite-aware method that accounts for WAL before running new code. Store it securely and verify integrity and restoration on a separate isolated path; a file copy of only the main database while it is active may omit committed WAL data. Do not overwrite a live database or delete WAL/SHM files. Older application versions reject newer database versions; do not run mixed versions against the same database. The automated v8-to-v10 and v9-to-v10 tests use backups and **synthetic** data on separate temporary files; it is not a tested production recovery procedure. Migration 9 does not change existing leads or customers, and no local database was touched by this development work.
 
 ## Remaining risks and group semantics
 
