@@ -104,3 +104,22 @@ it('backs up and upgrades a synthetic v10 database preserving existing records a
   const restored=new Database(backupPath,{readonly:true});expect(restored.pragma('user_version',{simple:true})).toBe(10);expect(restored.prepare('SELECT name FROM customers WHERE id=?').get('customer')).toEqual({name:'Customer'});restored.close();
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+it('upgrades a synthetic v11 request and removes only inactive mailbox grants',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'hizaki-v11-upgrade-')),path=join(dir,'source.sqlite'),backup=join(dir,'backup.sqlite');
+ try {
+  const old=new Database(path);old.pragma('foreign_keys=ON');
+  for(const file of ['001_workspace.sql','002_billing.sql','003_work_orders.sql','004_team.sql','005_repair_team_active.sql','006_customer_followups.sql','007_service_desks.sql','008_followup_queue.sql','009_mock_mail_links.sql','010_mock_mail_revisions.sql','011_requests_and_mock_mail_access.sql'])old.exec(readFileSync(new URL(`../migrations/${file}`,import.meta.url),'utf8'));
+  old.pragma('user_version=11');old.prepare('INSERT INTO organizations VALUES(?,?)').run('org','Synthetic');
+  for(const [id,active] of [['active',1],['inactive',0]] as const)old.prepare("INSERT INTO users(id,org_id,email,password_hash,role,access_role,is_active) VALUES(?,?,?,?,'owner','viewer',?)").run(id,'org',`${id}@example.test`,'synthetic',active);
+  old.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run('request','org','Example','person@example.test','Preserved request');
+  old.prepare('INSERT INTO mock_mail_read_grants VALUES(?,?,?)').run('org','active','studio');old.prepare('INSERT INTO mock_mail_read_grants VALUES(?,?,?)').run('org','inactive','inbox');
+  await old.backup(backup);old.close();
+  const upgraded=openWorkspace(path);expect(upgraded.pragma('user_version',{simple:true})).toBe(13);
+  expect(upgraded.prepare('SELECT subject FROM service_requests').get()).toEqual({subject:'Preserved request'});
+  expect(upgraded.prepare('SELECT stage,revision FROM request_workflow').get()).toEqual({stage:'new',revision:0});
+  expect(upgraded.prepare('SELECT user_id,mailbox_id FROM mock_mail_read_grants').all()).toEqual([{user_id:'active',mailbox_id:'studio'}]);
+  expect(upgraded.pragma('foreign_key_check')).toEqual([]);expect(upgraded.pragma('integrity_check',{simple:true})).toBe('ok');upgraded.close();
+  const source=new Database(backup,{readonly:true});expect(source.pragma('user_version',{simple:true})).toBe(11);expect(source.prepare('SELECT COUNT(*) AS n FROM mock_mail_read_grants').get()).toEqual({n:2});source.close();
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

@@ -71,6 +71,8 @@ Owners can view a fixed set of synthetic messages and manually associate them wi
 
 ### Request and synthetic mailbox prototypes
 
-Service requests are separate intake records: owners can create them and workspace viewers can read them. They do not yet convert into customers or engagements and do not modify existing leads or customers. Only synthetic data should be used. Owners may grant active viewers read access to each of two fictional mailboxes independently; owners retain access, and viewers cannot link messages or send mail. Deactivation revokes all synthetic mailbox grants; they must be granted again after any future reactivation. No real mailbox is connected.
+Service requests are separate intake records: owners can create them and workspace viewers can read them. Owners can explicitly link an existing customer and create one engagement; existing leads and customers are not changed. Only synthetic data should be used. Owners may grant active viewers read access to each of two fictional mailboxes independently; owners retain access, and viewers cannot link messages or send mail. Deactivation revokes all synthetic mailbox grants; they must be granted again after any future reactivation. No real mailbox is connected.
 
-SQLite migration 11 is additive and applies automatically at startup. Stop the app and use a SQLite-aware backup including WAL state, then verify restoration to a separate path before opening a real database with a newer version. Older versions reject v11 databases. Restoring a snapshot discards subsequent writes; do not run mixed versions against one database.
+SQLite migrations through 13 apply automatically at startup; migration 12 removes synthetic mailbox grants for inactive users. Stop the app and use a SQLite-aware backup including WAL state, then verify restoration to a separate path before opening a real database with a newer version. Older versions reject newer databases. Restoring a snapshot discards subsequent writes; do not run mixed versions against one database.
+
+For a candid security review, offline and provider-test gates, and remaining limitations, see [operations roadmap](docs/operations-roadmap.md).
