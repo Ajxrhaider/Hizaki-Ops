@@ -15,12 +15,16 @@ it('isolates requests and enforces independently revocable synthetic mailbox gra
   const viewer=db.prepare('SELECT id FROM users WHERE email=?').get('viewer@example.test') as {id:string};
   const other=randomUUID(),otherUser=randomUUID(); db.prepare('INSERT INTO organizations VALUES(?,?)').run(other,'Other');db.prepare("INSERT INTO users(id,org_id,email,password_hash,role,access_role) VALUES(?,?,?,?,'owner','viewer')").run(otherUser,other,'foreign@example.test',owner.password_hash);
   db.prepare("INSERT INTO leads(id,org_id,name,email,status) VALUES(?,?,?,?,'new')").run(randomUUID(),owner.org_id,'Existing lead','lead@example.test');
-  const payload={requesterName:'Example Person',requesterEmail:'EXAMPLE@example.test',subject:'Example project'};
+  const payload={requesterName:'Example Person',requesterEmail:'EXAMPLE@example.test',subject:'Example project',requestKey:randomUUID()};
   expect((await request(app).get('/api/workspace/requests')).status).toBe(401);
   expect((await a.post('/api/workspace/requests').set('x-csrf-token',csrf).send({...payload,extra:true})).status).toBe(400);
   expect((await v.post('/api/workspace/requests').set('x-csrf-token',vc).send(payload)).status).toBe(403);
   expect((await a.post('/api/workspace/requests').send(payload)).status).toBe(403);
-  expect((await a.post('/api/workspace/requests').set('x-csrf-token',csrf).send(payload)).status).toBe(201);
+  const first=await a.post('/api/workspace/requests').set('x-csrf-token',csrf).send(payload);expect(first.status).toBe(201);
+  const retries=await Promise.all([a.post('/api/workspace/requests').set('x-csrf-token',csrf).send(payload),a.post('/api/workspace/requests').set('x-csrf-token',csrf).send(payload)]);
+  expect(retries.map(r=>r.status)).toEqual([200,200]);expect(retries.map(r=>r.body.id)).toEqual([first.body.id,first.body.id]);
+  expect((await a.post('/api/workspace/requests').set('x-csrf-token',csrf).send({...payload,subject:'Different'})).status).toBe(409);
+  expect(db.prepare('SELECT COUNT(*) AS n FROM service_requests WHERE org_id=?').get(owner.org_id)).toEqual({n:1});
   expect((await v.get('/api/workspace/requests')).body).toMatchObject([{requester_name:'Example Person',requester_email:'example@example.test'}]);
   expect(db.prepare('SELECT count(*) AS n FROM leads').get()).toEqual({n:1});
   const b=request.agent(app), bt=(await b.get('/api/workspace/csrf')).body.csrf;await b.post('/api/workspace/auth/login').set('x-csrf-token',bt).send({email:'foreign@example.test',password:'synthetic-password-123'});

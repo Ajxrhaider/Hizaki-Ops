@@ -52,7 +52,7 @@ it('links synthetic messages to requests explicitly with tenant isolation and AB
  try{
   const a=request.agent(app), token=(await a.get('/api/workspace/csrf')).body.csrf;
   const owner=await a.post('/api/workspace/auth/signup').set('x-csrf-token',token).send({email:'owner@example.test',password:'synthetic-password-123'});const csrf=owner.body.csrf;
-  const created=await a.post('/api/workspace/requests').set('x-csrf-token',csrf).send({requesterName:'Example',requesterEmail:'example@example.test',subject:'Synthetic request'});const requestId=created.body.id;
+  const created=await a.post('/api/workspace/requests').set('x-csrf-token',csrf).send({requesterName:'Example',requesterEmail:'example@example.test',subject:'Synthetic request',requestKey:randomUUID()});const requestId=created.body.id;
   const other=randomUUID(),foreignId=randomUUID();db.prepare('INSERT INTO organizations VALUES(?,?)').run(other,'Foreign');db.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run(foreignId,other,'Other','other@example.test','Foreign request');
   const path='/api/workspace/mock-mail/mock-repair/request-link';
   const invite=await a.post('/api/workspace/team/invites').set('x-csrf-token',csrf).send({email:'viewer@example.test'});const viewer=request.agent(app),vt=(await viewer.get('/api/workspace/csrf')).body.csrf;const joined=await viewer.post('/api/workspace/auth/accept-invite').set('x-csrf-token',vt).send({email:'viewer@example.test',password:'synthetic-password-123',token:invite.body.token});

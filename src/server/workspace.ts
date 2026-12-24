@@ -30,9 +30,9 @@ export function openWorkspace(filename: string): Database.Database {
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true });
-  if (typeof version !== 'number' || version < 0 || version > 16) { db.close(); throw new Error('Unsupported database version'); }
+  if (typeof version !== 'number' || version < 0 || version > 17) { db.close(); throw new Error('Unsupported database version'); }
   // Each version is applied atomically; an existing database is never reset.
-  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql'];
+  const migrations = ['001_workspace.sql', '002_billing.sql', '003_work_orders.sql', '004_team.sql', '005_repair_team_active.sql', '006_customer_followups.sql', '007_service_desks.sql', '008_followup_queue.sql', '009_mock_mail_links.sql', '010_mock_mail_revisions.sql', '011_requests_and_mock_mail_access.sql', '012_revoke_inactive_mock_grants.sql', '013_request_workflow.sql', '014_mock_mail_request_links.sql', '015_mock_send_as_grants.sql', '016_work_order_revisions.sql', '017_request_idempotency.sql'];
   for (let i = version; i < migrations.length; i++) {
     const sql = readFileSync(new URL(`../../migrations/${migrations[i]}`, import.meta.url), 'utf8');
     db.transaction(() => {
@@ -103,12 +103,23 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
   // This server-side guard covers all current and future workspace mutations.
   router.use((req,res,next)=>{if(['GET','HEAD','OPTIONS'].includes(req.method))return next();const u=findUser(req);if(u?.role==='viewer')return res.status(403).json({error:'Your role is read-only.'});return next();});
   const requireOwner=(req:Request,res:Response,next:NextFunction)=>{const u=findUser(req);if(!u)return res.status(401).json({error:'Sign in to continue.'});if(u.role!=='owner')return res.status(403).json({error:'Owner access required.'});return next();};
-  const requestInput = z.object({ requesterName:z.string().trim().min(1).max(120), requesterEmail:z.email().max(254), subject:z.string().trim().min(1).max(160) }).strict();
+  const requestInput = z.object({ requesterName:z.string().trim().min(1).max(120), requesterEmail:z.email().max(254), subject:z.string().trim().min(1).max(160), requestKey:z.uuid() }).strict();
   router.get('/requests',requireUser,(req,res)=>res.json(db.prepare('SELECT r.id,r.requester_name,r.requester_email,r.subject,w.stage AS status,w.assignee_id,w.customer_id,w.engagement_id,w.revision,r.created_at FROM service_requests r JOIN request_workflow w ON w.org_id=r.org_id AND w.request_id=r.id WHERE r.org_id=? ORDER BY r.rowid DESC').all(findUser(req)!.org_id)));
   router.post('/requests',requireUser,(req,res)=>{
     const u=findUser(req)!, v=requestInput.safeParse(req.body); if(!v.success)return res.status(400).json({error:'Enter a requester name, valid email and subject.'});
-    const record=id(); db.transaction(()=>{db.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run(record,u.org_id,v.data.requesterName,text(v.data.requesterEmail),v.data.subject);db.prepare('INSERT INTO request_workflow(org_id,request_id) VALUES(?,?)').run(u.org_id,record);audit(u,'request.created',record);})();
-    return res.status(201).json({id:record});
+    const input=v.data, email=text(input.requesterEmail);
+    // Retain only a digest for comparing a replay even if the request subject is later edited.
+    const digest=createHash('sha256').update(JSON.stringify([input.requesterName,email,input.subject])).digest('hex');
+    const outcome=db.transaction(()=>{
+      const prior=db.prepare('SELECT request_id,payload_hash FROM request_create_operations WHERE org_id=? AND request_key=?').get(u.org_id,input.requestKey) as {request_id:string;payload_hash:string}|undefined;
+      if(prior)return {status:prior.payload_hash===digest?200:409,id:prior.request_id};
+      const record=id();db.prepare('INSERT INTO service_requests(id,org_id,requester_name,requester_email,subject) VALUES(?,?,?,?,?)').run(record,u.org_id,input.requesterName,email,input.subject);
+      db.prepare('INSERT INTO request_workflow(org_id,request_id) VALUES(?,?)').run(u.org_id,record);
+      db.prepare('INSERT INTO request_create_operations(org_id,request_key,request_id,payload_hash) VALUES(?,?,?,?)').run(u.org_id,input.requestKey,record,digest);
+      audit(u,'request.created',record);return {status:201,id:record};
+    }).immediate();
+    if(outcome.status===409)return res.status(409).json({error:'Request key was already used for different details.'});
+    return res.status(outcome.status).json({id:outcome.id});
   });
   router.get('/request-options',requireUser,(req,res)=>{const u=findUser(req)!;return res.json({customers:db.prepare('SELECT id,name FROM customers WHERE org_id=? ORDER BY name').all(u.org_id),assignees:db.prepare('SELECT id,email FROM users WHERE org_id=? AND is_active=1 ORDER BY email').all(u.org_id)});});
   const requestUpdate=z.object({subject:z.string().trim().min(1).max(160),stage:z.enum(['new','reviewing','planned','closed']),assigneeId:z.uuid().nullable(),customerId:z.uuid().nullable(),expectedRevision:z.number().int().min(0).max(2147483646)}).strict();

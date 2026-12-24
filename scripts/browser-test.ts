@@ -87,8 +87,19 @@ try {
       await page.getByLabel('Requester name').fill('Synthetic Requester');
       await page.getByLabel('Email',{exact:true}).fill('requester@example.test');
       await page.getByLabel('Subject',{exact:true}).fill('Synthetic intake');
+      // Commit the request, then simulate a lost response and retry after reload.
+      await page.route('**/api/workspace/requests',async route=>{if(route.request().method()==='POST'){await route.fetch();await route.abort('failed');}else await route.continue();});
       await page.getByRole('button',{name:'Save request'}).click();
+      await page.getByText(/Save not confirmed/).waitFor();
+      await page.unroute('**/api/workspace/requests');
+      await page.reload();
+      await page.getByText(/An earlier request may have been saved/).waitFor();
+      await page.getByLabel('Requester name').fill('Synthetic Requester');
+      await page.getByLabel('Email',{exact:true}).fill('requester@example.test');
+      await page.getByLabel('Subject',{exact:true}).fill('Synthetic intake');
+      await page.getByRole('button',{name:'Retry same request'}).click();
       await page.getByText('Synthetic intake',{exact:true}).waitFor();
+      assert.equal((db.prepare("SELECT COUNT(*) AS n FROM service_requests WHERE subject='Synthetic intake'").get() as {n:number}).n,1);
       await checkLayout();
       await page.getByRole('link', { name: 'Leads', exact: true }).click();
       await page.getByRole('heading', {name:'Leads', exact:true}).waitFor();

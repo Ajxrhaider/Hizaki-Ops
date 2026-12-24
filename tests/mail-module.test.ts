@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/server/app.js';
 import { openWorkspace } from '../src/server/workspace.js';
@@ -21,7 +22,7 @@ describe('synthetic mail adapter boundary',()=>{
    expect((await agent.get('/api/workspace/mock-mail')).status).toBe(404);
    expect((await agent.get('/api/workspace/mock-mail/boxes/inbox')).status).toBe(404);
    expect((await agent.post('/api/workspace/mock-mail/grants').set('x-csrf-token',csrf).send({})).status).toBe(404);
-   expect((await agent.post('/api/workspace/requests').set('x-csrf-token',csrf).send({requesterName:'Example',requesterEmail:'test@example.test',subject:'Test request'})).status).toBe(201);
+   expect((await agent.post('/api/workspace/requests').set('x-csrf-token',csrf).send({requesterName:'Example',requesterEmail:'test@example.test',subject:'Test request',requestKey:randomUUID()})).status).toBe(201);
    expect((await agent.get('/api/workspace/requests')).body).toMatchObject([{subject:'Test request'}]);expect((await agent.get('/api/workspace/customers')).status).toBe(200);
   }finally{db.close();}
  });
@@ -31,7 +32,7 @@ describe('synthetic mail adapter boundary',()=>{
    const app=createApp({db,secret},{mockMail:broken});const {agent,csrf}=await signup(app);
    expect((await agent.get('/api/workspace/me')).body.mockMailEnabled).toBe(true);
    const failed=await agent.get('/api/workspace/mock-mail');expect(failed.status).toBe(500);expect(JSON.stringify(failed.body)).not.toContain('sensitive');
-   expect((await agent.post('/api/workspace/requests').set('x-csrf-token',csrf).send({requesterName:'Example',requesterEmail:'test@example.test',subject:'CRM still works'})).status).toBe(201);
+   expect((await agent.post('/api/workspace/requests').set('x-csrf-token',csrf).send({requesterName:'Example',requesterEmail:'test@example.test',subject:'CRM still works',requestKey:randomUUID()})).status).toBe(201);
    expect((await agent.get('/api/workspace/requests')).body).toMatchObject([{subject:'CRM still works'}]);
   }finally{db.close();}
  });
