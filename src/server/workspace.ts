@@ -57,7 +57,7 @@ export function openWorkspace(filename: string, options: { requireCurrentSchema?
   }
 }
 
-export function workspaceRouter(db: Database.Database, secret: string, mail: MailReader | null) {
+export function workspaceRouter(db: Database.Database, secret: string, mail: MailReader | null, options: { allowOwnerSignup?: boolean } = {}) {
   const router = Router();
   // MemoryStore deliberately limits this prototype to one local process; restarts sign users out.
   router.use(session({ secret, resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 8 * 60 * 60 * 1000 } }));
@@ -73,6 +73,8 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
   const requireUser = (req: Request, res: Response, next: NextFunction) => { if (!findUser(req)) return res.status(401).json({ error: 'Sign in to continue.' }); return next(); };
   const audit = (user: User, action: string, record: string) => db.prepare('INSERT INTO audit_events(id,org_id,actor_id,action,record_id) VALUES(?,?,?,?,?)').run(id(), user.org_id, user.id, action, record);
   router.post('/auth/signup', async (req, res, next) => {
+    // Future restricted runtimes must disable public bootstrap and provision separately.
+    if (options.allowOwnerSignup === false) return res.status(403).json({ error: 'Workspace setup is disabled.' });
     const input = signup.safeParse(req.body); if (!input.success) return res.status(400).json({ error: 'Provide a valid email and a password of 12–72 characters (maximum 72 UTF-8 bytes).' });
     try {
       const hash = await bcrypt.hash(input.data.password, 12); const org = id(), user = id(), email = text(input.data.email);
