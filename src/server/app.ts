@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type Database from 'better-sqlite3';
-import { workspaceRouter } from './workspace.js';
+import { workspaceRouter, type WorkspaceSessionConfig } from './workspace.js';
 import { mockMail } from './mail/mock.js';
 import type { MailReader } from './mail/provider.js';
 import { calculateInvoice, currency, parseMinor } from '../domain/money.js';
@@ -16,7 +16,7 @@ const requestSchema = z.object({
   taxBasisPoints: z.string().regex(/^(0|[1-9]\d{0,4})$/),
 }).strict();
 
-export function createApp(workspace?: { db: Database.Database; secret: string }, options?: { apiRateLimit?: number; mockMail?: MailReader | null; allowOwnerSignup?: boolean }) {
+export function createApp(workspace?: { db: Database.Database; secret: string }, options?: { apiRateLimit?: number; mockMail?: MailReader | null; allowOwnerSignup?: boolean; sessionConfig?: WorkspaceSessionConfig }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -27,7 +27,7 @@ export function createApp(workspace?: { db: Database.Database; secret: string },
   // without increasing the body limit for state-changing workspace routes.
   app.use('/api/estimate', express.json({ limit: '160kb' }));
   app.use(express.json({ limit: '16kb' }));
-  if (workspace) app.use('/api/workspace', workspaceRouter(workspace.db, workspace.secret, options?.mockMail === undefined ? mockMail : options.mockMail, { allowOwnerSignup: options?.allowOwnerSignup }));
+  if (workspace) app.use('/api/workspace', workspaceRouter(workspace.db, workspace.secret, options?.mockMail === undefined ? mockMail : options.mockMail, { allowOwnerSignup: options?.allowOwnerSignup, sessionConfig: options?.sessionConfig }));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'stateless-estimator' }));
   app.post('/api/estimate', (req, res) => {
     const parsed = requestSchema.safeParse(req.body);

@@ -57,10 +57,14 @@ export function openWorkspace(filename: string, options: { requireCurrentSchema?
   }
 }
 
-export function workspaceRouter(db: Database.Database, secret: string, mail: MailReader | null, options: { allowOwnerSignup?: boolean } = {}) {
+// Internal integration seam only; callers must independently validate their store,
+// TLS termination, proxy boundary, secret and hosted bootstrap before use.
+export type WorkspaceSessionConfig = { store: session.Store; secureCookie: true };
+export function workspaceRouter(db: Database.Database, secret: string, mail: MailReader | null, options: { allowOwnerSignup?: boolean; sessionConfig?: WorkspaceSessionConfig } = {}) {
   const router = Router();
-  // MemoryStore deliberately limits this prototype to one local process; restarts sign users out.
-  router.use(session({ secret, resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 8 * 60 * 60 * 1000 } }));
+  // The local entrypoint still uses MemoryStore and non-Secure cookies. An injected
+  // store is not evidence of durability; the hosting runtime must verify it.
+  router.use(session({ secret, store: options.sessionConfig?.store, resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: 'lax', secure: options.sessionConfig?.secureCookie ?? false, maxAge: 8 * 60 * 60 * 1000 } }));
   router.use('/auth', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false }));
   router.get('/csrf', (req, res) => { req.session.csrf ??= randomBytes(32).toString('hex'); res.json({ csrf: req.session.csrf }); });
   router.use((req, res, next) => {
@@ -108,7 +112,7 @@ export function workspaceRouter(db: Database.Database, secret: string, mail: Mai
     if (!row || !valid) return res.status(401).json({ error: 'Incorrect email or password.' });
     req.session.regenerate((error) => { if (error) return next(error); req.session.userId = row.id; req.session.sessionVersion = row.session_version; req.session.csrf = randomBytes(32).toString('hex'); return res.json({ csrf: req.session.csrf }); });
   });
-  router.post('/auth/logout', requireUser, (req, res, next) => { req.session.destroy((error) => error ? next(error) : res.clearCookie('connect.sid').status(204).end()); });
+  router.post('/auth/logout', requireUser, (req, res, next) => { req.session.destroy((error) => error ? next(error) : res.clearCookie('connect.sid', { httpOnly: true, sameSite: 'lax', secure: options.sessionConfig?.secureCookie ?? false }).status(204).end()); });
   // A viewer can inspect operational and billing data but cannot modify it.
   // This server-side guard covers all current and future workspace mutations.
   router.use((req,res,next)=>{if(['GET','HEAD','OPTIONS'].includes(req.method))return next();const u=findUser(req);if(u?.role==='viewer')return res.status(403).json({error:'Your role is read-only.'});return next();});
