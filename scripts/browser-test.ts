@@ -52,6 +52,7 @@ try {
         try {
           await viewer.goto(`http://127.0.0.1:${site.port}`);
           await viewer.getByRole('button',{name:'Accept invitation',exact:true}).click();
+          assert.equal(await viewer.getByLabel('Password').getAttribute('autocomplete'),'new-password');
           await viewer.getByLabel('Email',{exact:true}).fill('viewer-browser@example.test');
           await viewer.getByLabel('Password').fill('synthetic-password-123');
           await viewer.getByLabel('Invitation code').fill(invitation);

@@ -40,3 +40,13 @@ it('rejects relative paths and a symlinked index', () => {
   expect(()=>frontendRouter(root)).toThrow('Frontend index is invalid');
  } finally {rmSync(root,{recursive:true,force:true});}
 });
+
+it('rejects symbolic links in the synthetic asset tree before serving', () => {
+ const root=mkdtempSync(join(tmpdir(),'hizaki-assets-link-'));
+ try {
+  mkdirSync(join(root,'assets'));writeFileSync(join(root,'index.html'),'synthetic app');
+  writeFileSync(join(root,'private.txt'),'synthetic private data');
+  symlinkSync(join(root,'private.txt'),join(root,'assets','leak.txt'));
+  expect(()=>frontendRouter(root)).toThrow('symbolic link');
+ } finally {rmSync(root,{recursive:true,force:true});}
+});
