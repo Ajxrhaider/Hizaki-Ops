@@ -1,0 +1,27 @@
+/** Frontend routing building block; not wired into the local or a hosted entrypoint. */
+import { Router, static as serveStatic } from 'express';
+import { realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+
+// This directory must be a trusted, immutable build artifact, never a public upload
+// directory or a parent containing source files, databases, secrets or backups.
+export function frontendRouter(buildDirectory: string): Router {
+  if (!isAbsolute(buildDirectory)) throw new Error('Frontend build directory must be absolute');
+  const root = realpathSync(buildDirectory);
+  if (!statSync(root).isDirectory()) throw new Error('Frontend build directory is invalid');
+  const index = join(root, 'index.html');
+  if (realpathSync(index) !== index || !statSync(index).isFile()) throw new Error('Frontend index is invalid');
+  const router = Router();
+  // Only the build's assets directory is published, never the release root.
+  router.use('/assets', serveStatic(join(root, 'assets'), { dotfiles: 'deny', index: false, redirect: false, fallthrough: true }));
+  router.use('/assets', (_req, res) => res.status(404).type('text/plain').send('Not found.'));
+  // Explicit routes prevent API, secret-file and missing-asset requests from
+  // receiving a misleading 200 HTML fallback. Browser routes must be kept in sync.
+  const pages = ['/', '/requests', '/leads', '/customers', '/followups', '/engagements', '/tickets', '/workstreams', '/workstreams/:category', '/technical-bench', '/creative-studio', '/mock-access', '/mock-inbox', '/team', '/billing', '/estimate'];
+  router.get(pages, (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    res.set('Cache-Control', 'no-store');
+    res.sendFile(index, error => { if (error) next(error); });
+  });
+  return router;
+}
