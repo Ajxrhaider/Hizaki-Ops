@@ -55,6 +55,9 @@ try {
         await page.getByLabel('Invitee email').fill('viewer-browser@example.test');
         await page.getByRole('button', {name:'Create invitation'}).click();
         const invitation = await page.getByLabel('Invitation code').inputValue();
+        assert.equal(await page.getByRole('button',{name:'Create invitation'}).isDisabled(),true);
+        await page.getByRole('button',{name:'I saved this code'}).click();
+        assert.equal(await page.getByRole('button',{name:'Create invitation'}).isDisabled(),false);
         const viewer = await browser.newPage({viewport});
         try {
           await viewer.goto(`http://127.0.0.1:${site.port}`);
