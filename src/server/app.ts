@@ -28,7 +28,8 @@ export function createApp(workspace?: { db: Database.Database; secret: string },
   app.use('/api/estimate', express.json({ limit: '160kb' }));
   app.use(express.json({ limit: '16kb' }));
   if (workspace) app.use('/api/workspace', workspaceRouter(workspace.db, workspace.secret, options?.mockMail === undefined ? mockMail : options.mockMail, { allowOwnerSignup: options?.allowOwnerSignup, sessionConfig: options?.sessionConfig }));
-  app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'stateless-estimator' }));
+  // Liveness only: this does not certify database health or hosting readiness.
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: workspace ? 'local-workspace' : 'stateless-estimator' }));
   app.post('/api/estimate', (req, res) => {
     const parsed = requestSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Check the currency, lines, quantities, prices and tax rate.' });

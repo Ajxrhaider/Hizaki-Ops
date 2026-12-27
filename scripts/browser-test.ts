@@ -36,10 +36,17 @@ try {
       await page.getByRole('button', { name: 'Retry' }).click();
       assert.equal(await page.title(), 'Hizaki Ops | Invoice estimator');
       assert.equal(await page.getByLabel('Organization name').count(), 0);
+      await page.getByLabel('Password').fill('synthetic-password-123');
       await page.getByRole('button', {name:'First-time setup'}).click();
+      assert.equal(await page.getByLabel('Password').inputValue(), '', 'switching authentication modes clears the password');
       await page.getByLabel('Email', { exact: true }).fill(`owner${viewport.width}@example.test`);
       await page.getByLabel('Password').fill('synthetic-password-123');
+      // Simulate a lost profile refresh after successful creation; never resubmit setup.
+      await page.route('**/api/workspace/me', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Unavailable' }) }));
       await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
+      await page.getByText(/Account action completed, but the workspace could not be loaded/).waitFor();
+      await page.unroute('**/api/workspace/me');
+      await page.getByRole('button', { name: 'Retry' }).click();
       await page.getByText('Hizaki Labs', { exact: true }).waitFor();
       await page.getByRole('heading', {name:'Your operations, in view.'}).waitFor();
       await checkLayout();
