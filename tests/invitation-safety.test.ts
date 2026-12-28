@@ -33,3 +33,17 @@ it('permits one active invitation per workspace and allows replacement after rev
   expect((await owner.post('/api/workspace/team/invites').set('x-csrf-token',token).send({email:'viewer@example.test'})).status).toBe(201);
  } finally {db.close();}
 });
+
+it('rolls back invitation creation when the synthetic audit write fails', async () => {
+ const db=openWorkspace(':memory:');
+ try {
+  const app=createApp({db,secret:'synthetic-test-only-secret-with-sufficient-length'});
+  const owner=request.agent(app), csrf=(await owner.get('/api/workspace/csrf')).body.csrf;
+  const signup=await owner.post('/api/workspace/auth/signup').set('x-csrf-token',csrf).send({email:'owner@example.test',password:'synthetic-password-123'});
+  db.exec("CREATE TRIGGER fail_invite_audit BEFORE INSERT ON audit_events WHEN NEW.action='team.invitation_created' BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");
+  const result=await owner.post('/api/workspace/team/invites').set('x-csrf-token',signup.body.csrf).send({email:'viewer@example.test'});
+  expect(result.status).toBe(500);expect(result.body).toEqual({error:'Request failed.'});
+  expect(db.prepare('SELECT COUNT(*) AS n FROM team_invites').get()).toEqual({n:0});
+  expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='team.invitation_created'").get()).toEqual({n:0});
+ } finally {db.close();}
+});

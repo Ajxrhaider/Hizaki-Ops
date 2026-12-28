@@ -52,11 +52,18 @@ try {
       await checkLayout();
       if (viewport.width === 1440) {
         await page.getByRole('link', {name:'Team',exact:true}).click();
+        await page.getByText(`owner${viewport.width}@example.test · owner · active`).waitFor();
         await page.getByLabel('Invitee email').fill('viewer-browser@example.test');
+        // Fail only the post-write list refresh; the one-time code must stay visible.
+        await page.route('**/api/workspace/team', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Unavailable'})}));
         await page.getByRole('button', {name:'Create invitation'}).click();
+        await page.getByText(/Invitation created, but the team list did not refresh/).waitFor();
         const invitation = await page.getByLabel('Invitation code').inputValue();
         assert.equal(await page.getByRole('button',{name:'Create invitation'}).isDisabled(),true);
         await page.getByRole('button',{name:'I saved this code'}).click();
+        assert.equal(await page.getByRole('button',{name:'Create invitation'}).isDisabled(),true);
+        await page.unroute('**/api/workspace/team');
+        await page.getByRole('button',{name:'Refresh team'}).click();
         assert.equal(await page.getByRole('button',{name:'Create invitation'}).isDisabled(),false);
         const viewer = await browser.newPage({viewport});
         try {
