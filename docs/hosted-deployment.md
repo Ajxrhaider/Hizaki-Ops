@@ -1,10 +1,10 @@
 # Hosted architecture: work in progress
 
-Hizaki Ops **does not yet have a functional hosted deployment**. The Vercel 404 and unavailable backend are not fixed by this document or the experimental schema. Do not use real customer data or deploy the local server publicly.
+Hizaki Ops **does not yet have a verified functional hosted deployment**. Earlier Vercel checks reported a 404 and an unavailable backend; current public availability was not independently verified. This document and the experimental schema do not fix hosting. Do not use real customer data or deploy the local server publicly.
 
 ## Direction
 
-Use Vercel for the React frontend and an adapted Node.js API, with a dedicated PostgreSQL database from Supabase or Neon. MongoDB Atlas is not a drop-in replacement for the relational schema and transaction semantics. Affees Host may be an alternative if its plan supports the required runtime and durable PostgreSQL access; its capabilities have not been verified. No provider account or paid tier is assumed. Review provider limits, backups, region and costs before choosing.
+Use Vercel for the React frontend and an adapted Node.js API, with a dedicated PostgreSQL database from Supabase or Neon. MongoDB Atlas is not a drop-in replacement for the relational schema and transaction semantics. AfeesHost may be an alternative if its plan supports the required runtime and durable PostgreSQL access; its capabilities have not been verified. No provider account or paid tier is assumed. Review provider limits, backups, region and costs before choosing.
 
 The current app is tightly coupled to synchronous `better-sqlite3`, a single in-memory Express session store and a startup-only API. Vite's proxy is only a local development feature. The local server intentionally refuses production mode. A Vercel build of static frontend files does not include a functioning API or persistent database.
 
@@ -24,3 +24,5 @@ The tests run a local PostgreSQL-compatible PGlite engine using synthetic data a
 6. Design a separate, opt-in, validated SQLite-to-PostgreSQL import with backups and reconciliation before considering any local data migration. Do not reset or overwrite existing data.
 
 Only after the above and appropriate security review should a public deployment or real customer data be considered. Production access controls and operational readiness remain unverified.
+
+For the separately proposed cPanel test, see [cPanel test plan](cpanel-test-plan.md). This is not an authorization to deploy or alter DNS.

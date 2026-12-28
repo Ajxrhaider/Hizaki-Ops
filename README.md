@@ -19,7 +19,7 @@ npm run dev
 
 After pulling updates, stop the server and run `npm ci` again before restarting. It replaces `node_modules` to match the lockfile; it does **not** delete the SQLite database or your project files. The startup preflight reports missing or mismatched direct dependencies without installing anything.
 
-Open the Vite address shown (normally http://localhost:5173). Use “First-time setup” to create your own test owner account with a valid email address and a password of at least 12 characters (maximum 72 UTF-8 bytes); there are no default credentials. Only the first signup in a new database creates a workspace. An owner can invite read-only viewers from Team; invitees use “Accept invitation” with the same email and code. Existing independent workspaces remain separate and are not merged or renamed; their owners can still sign in. The API listens on loopback port 4317 by default and Vite proxies `/api` to it. Ports 3000 and 3001 are not used by Hizaki Ops. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path. To use another API port, start both services together with `HIZAKI_API_PORT=4318 npm run dev`; the API and Vite proxy use the same value. Ports 3000 and 3001 are reserved and rejected. The old `PORT` setting is not used. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup applies pending SQLite migrations through schema version 8 and never intentionally resets existing data. Back up any data before upgrading; use only synthetic data in this prototype. Migration SQL is in `migrations/`. No seed data is installed.
+Open the Vite address shown (normally http://localhost:5173). Use “First-time setup” to create your own test owner account with a valid email address and a password of at least 12 characters (maximum 72 UTF-8 bytes); there are no default credentials. Only the first signup in a new database creates a workspace. An owner can invite read-only viewers from Team; invitees use “Accept invitation” with the same email and code. Existing independent workspaces remain separate and are not merged or renamed; their owners can still sign in. The API listens on loopback port 4317 by default and Vite proxies `/api` to it. Ports 3000 and 3001 are not used by Hizaki Ops. Vite's development preview is not a secure deployment. The SQLite file defaults to `hizaki-ops.sqlite` in the project root. You may set `DATABASE_FILE` to a dedicated local path. To use another API port, start both services together with `HIZAKI_API_PORT=4318 npm run dev`; the API and Vite proxy use the same value. Ports 3000 and 3001 are reserved and rejected. The old `PORT` setting is not used. The database file and associated WAL/SHM files contain sensitive information; keep them private and out of Git. Startup applies pending SQLite migrations through schema version 18 and never intentionally resets existing data. Back up any data before upgrading; use only synthetic data in this prototype. Migration SQL is in `migrations/`. No seed data is installed.
 
 ## Checks
 
@@ -28,6 +28,7 @@ npm run typecheck
 npm test
 npm run test:browser
 npm run build
+npm run check:build-output
 npm audit --audit-level=high
 ```
 
@@ -64,3 +65,21 @@ Technical bench records device/equipment, reported issue and a manually chosen s
 ### Follow-up queue
 
 The Follow-ups page lists customer follow-ups, with search, open/completed/overdue filters and a link back to customer details. Owners can reopen a completed follow-up from the queue or customer details; the transition is audited. Overdue status uses the viewing device’s local calendar date; refresh for current data. No reminders or notifications are sent. Schema version 8 adds an index only; back up before upgrading.
+
+### Simulated inbox
+
+Owners can view fixed synthetic messages and manually associate them with an existing request and/or work order. Granted viewers can read individual synthetic mailboxes but cannot link. This does not connect to a mailbox, create requests, change leads, receive or send email, or support offline sync. Message text is displayed as plain text. SQLite migrations add organization-scoped mock links and revision tracking; back up before upgrading. See [mail plan](docs/mail-plan.md) for the temporary permission model, future AfeesHost testing and outstanding desktop/mobile, offline and group-mail work.
+
+### Request and synthetic mailbox prototypes
+
+Service requests are separate intake records: owners can create them and workspace viewers can read them. Owners can explicitly link an existing customer and create one engagement; existing leads and customers are not changed. Only synthetic data should be used. Owners may grant active viewers read and inert simulated send-as flags independently for each of two fictional mailboxes; owners retain access, and viewers cannot link messages or send mail. Deactivation revokes all synthetic mailbox grants; they must be granted again after any future reactivation. No real mailbox is connected.
+
+SQLite migrations through 18 apply automatically at startup; migration 12 removes synthetic mailbox grants for inactive users. Stop the app and use a SQLite-aware backup including WAL state, then verify restoration to a separate path before opening a real database with a newer version. Older versions reject newer databases. Restoring a snapshot discards subsequent writes; do not run mixed versions against one database.
+
+For a candid security review, offline and provider-test gates, and remaining limitations, see [operations roadmap](docs/operations-roadmap.md).
+
+The local synthetic mail module is optional: set `HIZAKI_MOCK_MAIL=off` in the process environment before starting the API to disable its routes and navigation. Data remains intact. It is not a standalone application and has no real transport; see [mail module boundaries](docs/mail-plan.md).
+
+For proposed release gates and a backup/restore drill, see [production readiness](docs/production-readiness.md). No real database upgrade is authorized by this plan.
+
+For the proposed, approval-gated AfeesHost test workflow and current blockers, see [cPanel test plan](docs/cpanel-test-plan.md). Do not expose the current local-only server.

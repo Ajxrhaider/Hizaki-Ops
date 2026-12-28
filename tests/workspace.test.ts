@@ -5,10 +5,10 @@ import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { openWorkspace } from '../src/server/workspace.js';
 import { createApp } from '../src/server/app.js';
-// Isolate request counters and synthetic data without weakening the application rate limiter.
+// Isolate synthetic data; this long workflow uses a higher test-only API limit.
 let db: ReturnType<typeof openWorkspace>;
 let app: ReturnType<typeof createApp>;
-beforeEach(()=>{db=openWorkspace(':memory:');app=createApp({db,secret:'synthetic-test-only-secret-with-sufficient-length'});});
+beforeEach(()=>{db=openWorkspace(':memory:');app=createApp({db,secret:'synthetic-test-only-secret-with-sufficient-length'},{apiRateLimit:1000});});
 afterEach(()=>db.close());
 async function signup(email: string) {
  const agent = request.agent(app); const token = (await agent.get('/api/workspace/csrf')).body.csrf as string;
@@ -116,14 +116,26 @@ describe('workspace', () => {
   const loginToken=(await replay.get('/api/workspace/csrf')).body.csrf;
   expect((await replay.post('/api/workspace/auth/login').set('x-csrf-token',loginToken).send({email:'viewer@example.test',password:'synthetic-password-123'})).status).toBe(401);
   expect((await b.agent.get(`/api/workspace/work-orders/${order.body.id}/tasks`)).status).toBe(404);
-  expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',b.csrf).send({status:'completed'})).status).toBe(404);
+  expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',b.csrf).send({status:'completed',expectedRevision:0})).status).toBe(404);
   expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks`).set('x-csrf-token',b.csrf).send({title:'Bad'})).status).toBe(404);
   expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks`).set('x-csrf-token',a.csrf).send({title:' '})).status).toBe(400);
   const task=await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks`).set('x-csrf-token',a.csrf).send({title:'Check device'}); expect(task.status).toBe(201);
-  expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',b.csrf).send({completed:true})).status).toBe(404);
+  expect((await b.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',b.csrf).send({completed:true,expectedRevision:0})).status).toBe(404);
   expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',a.csrf).send({completed:'true'})).status).toBe(400);
-  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',a.csrf).send({completed:true})).status).toBe(204);
-  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',a.csrf).send({status:'in_progress'})).status).toBe(204);
+  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`).set('x-csrf-token',a.csrf).send({completed:true,expectedRevision:0})).status).toBe(204);
+  expect((await a.agent.post(`/api/workspace/work-orders/${order.body.id}/status`).set('x-csrf-token',a.csrf).send({status:'in_progress',expectedRevision:0})).status).toBe(204);
+  // Stale values must not silently win, including after a value changes back (ABA).
+  const taskPath=`/api/workspace/work-orders/${order.body.id}/tasks/${task.body.id}`;
+  expect((await a.agent.post(taskPath).set('x-csrf-token',a.csrf).send({completed:false,expectedRevision:0})).status).toBe(409);
+  expect((await a.agent.post(taskPath).set('x-csrf-token',a.csrf).send({completed:false,expectedRevision:1})).status).toBe(204);
+  expect((await a.agent.post(taskPath).set('x-csrf-token',a.csrf).send({completed:true,expectedRevision:0})).status).toBe(409);
+  expect((await a.agent.post(taskPath).set('x-csrf-token',a.csrf).send({completed:true,expectedRevision:2})).status).toBe(204);
+  const statusPath=`/api/workspace/work-orders/${order.body.id}/status`;
+  expect((await a.agent.post(statusPath).set('x-csrf-token',a.csrf).send({status:'completed',expectedRevision:0})).status).toBe(409);
+  expect((await a.agent.post(statusPath).set('x-csrf-token',a.csrf).send({status:'queued',expectedRevision:1})).status).toBe(204);
+  expect((await a.agent.post(statusPath).set('x-csrf-token',a.csrf).send({status:'completed',expectedRevision:0})).status).toBe(409);
+  expect((await a.agent.post(statusPath).set('x-csrf-token',a.csrf).send({status:'in_progress',expectedRevision:2})).status).toBe(204);
+
   expect((await a.agent.get('/api/workspace/work-orders?category=technical')).body).toMatchObject([{title:'Diagnostic intake',status:'in_progress',task_count:1,completed_count:1}]);
   expect((await a.agent.get('/api/workspace/work-orders?category=creative')).body).toMatchObject([{title:'Video edit'}]);
   expect((await b.agent.get('/api/workspace/work-orders?category=technical')).body).toEqual([]);
@@ -146,6 +158,15 @@ describe('workspace', () => {
   expect((await a.agent.post(`/api/workspace/tickets/${ticket.body.id}/complete`).set('x-csrf-token',a.csrf)).status).toBe(204);
   const overview=await a.agent.get('/api/workspace/overview'); expect(overview.body).toMatchObject({leads:1,customers:1,engagements:1,tickets:1}); expect(overview.body.activity.length).toBeGreaterThanOrEqual(5);
   expect((await a.agent.post('/api/workspace/auth/logout').set('x-csrf-token',a.csrf)).status).toBe(204); expect((await a.agent.get('/api/workspace/me')).status).toBe(401);
+ });
+ it('converts a legacy lead only once under competing requests',async()=>{
+  const a=await signup('owner-concurrent@example.test');
+  const lead=await a.agent.post('/api/workspace/leads').set('x-csrf-token',a.csrf).send({name:'Synthetic lead',email:'lead@example.test'});
+  const path=`/api/workspace/leads/${lead.body.id}/convert`;
+  const attempts=await Promise.all([a.agent.post(path).set('x-csrf-token',a.csrf),a.agent.post(path).set('x-csrf-token',a.csrf)]);
+  expect(attempts.map(r=>r.status).sort()).toEqual([201,404]);
+  expect((await a.agent.get('/api/workspace/customers')).body).toHaveLength(1);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='lead.converted'").get()).toEqual({n:1});
  });
  it('reopens completed follow-ups with authorization and audit', async()=>{
   const a=await signup('owner-a@example.test'), b=await signup('owner-b@example.test');
